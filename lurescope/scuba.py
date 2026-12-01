@@ -13,7 +13,6 @@ import base64
 import binascii
 import copy
 import hashlib
-import json
 import os
 import re
 import secrets
@@ -48,7 +47,8 @@ from .assurance import (
     _write_new,
     export_assurance_results,
 )
-from .pilot import load_pilot_plan
+from .json_limits import strict_json_loads
+from .pilot import MAX_PILOT_PLAN_BYTES, parse_pilot_plan
 
 SCUBA_EVIDENCE_SCHEMA = "https://github.com/immu4989/lurescope/spec/scuba-evidence/v1"
 COMBINED_PREDICATE_TYPE = (
@@ -228,28 +228,10 @@ def _nonnegative_integer(value: object, field: str) -> int:
     return value
 
 
-def _reject_json_constant(value: str) -> None:
-    raise ValueError(f"non-standard JSON numeric constant is not allowed: {value}")
-
-
-def _unique_json_object(pairs: list[tuple[str, Any]]) -> Dict[str, Any]:
-    value: Dict[str, Any] = {}
-    for key, item in pairs:
-        if key in value:
-            raise ValueError(f"duplicate JSON object key is not allowed: {key}")
-        value[key] = item
-    return value
-
-
 def _parse_json_object(raw: bytes, label: str) -> Dict[str, Any]:
-    try:
-        value = json.loads(
-            raw,
-            object_pairs_hook=_unique_json_object,
-            parse_constant=_reject_json_constant,
-        )
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"{label} is not valid JSON") from exc
+    # ScubaGear's supported PowerShell export can include a UTF-8 BOM. Admit
+    # exactly one leading BOM here, without changing the raw bytes we hash.
+    value = strict_json_loads(raw.removeprefix(b"\xef\xbb\xbf"))
     if not isinstance(value, dict):
         raise ValueError(f"{label} must contain a JSON object")
     return value
@@ -514,7 +496,7 @@ def validate_scuba_evidence(evidence: Dict[str, Any]) -> None:
         raise ValueError("SCuBA evidence violates the v1 field allowlist")
     if (
         evidence.get("schema") != SCUBA_EVIDENCE_SCHEMA
-        or isinstance(evidence.get("schema_version"), bool)
+        or type(evidence.get("schema_version")) is not int
         or evidence.get("schema_version") != 1
     ):
         raise ValueError("SCuBA evidence schema identifier is unsupported")
@@ -1269,9 +1251,10 @@ def verify_scuba_assurance_bundle(
 
     profile, profile_raw = _load_bundle_json(directory / PROFILE_FILE)
     _validate_profile(profile)
-    pilot = load_pilot_plan(directory / PILOT_PLAN_FILE)
+    pilot_raw = _read_regular(directory / PILOT_PLAN_FILE, maximum=MAX_PILOT_PLAN_BYTES)
+    pilot = parse_pilot_plan(pilot_raw)
     assessment_plan, ap_raw = _load_bundle_json(directory / OSCAL_PLAN_FILE)
-    if _sha256(_read_regular(directory / PILOT_PLAN_FILE)) != profile["artifacts"][
+    if _sha256(pilot_raw) != profile["artifacts"][
         "pilot_plan"
     ]["sha256"]:
         raise ValueError("combined assurance pilot plan binding is invalid")

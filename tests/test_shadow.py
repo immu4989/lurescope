@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import mailbox
 import os
@@ -40,6 +41,89 @@ def _manifest(bundle: Path):
         json.loads(line)
         for line in (bundle / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
     ]
+
+
+@pytest.mark.parametrize("mutation", ["duplicate", "boolean_version", "float_version"])
+def test_label_log_rejects_ambiguous_json(tmp_path, mutation):
+    event = {
+        "schema": shadow_module.SHADOW_LABEL_SCHEMA, "schema_version": 1,
+        "labeled_at": "2026-11-19T00:00:00+00:00",
+        "case_id": "case-0123456789abcdef", "label": "fraud",
+        "reason_code": "confirmed_external",
+    }
+    if mutation == "boolean_version":
+        event["schema_version"] = True
+    elif mutation == "float_version":
+        event["schema_version"] = 1.0
+    payload = json.dumps(event)
+    if mutation == "duplicate":
+        payload = payload.replace('"label":', '"label": "benign", "label":')
+    path = tmp_path / "labels.jsonl"
+    path.write_text(payload, encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_analyst_labels(path)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("schema_version", True), ("schema_version", 1.0),
+    ("input_count", True), ("processed_count", 1.0), ("failed_count", False),
+])
+def test_bound_summary_rejects_coerced_counts(tmp_path, field, value):
+    source = tmp_path / "message.eml"
+    source.write_bytes(_email("Meeting", "Tomorrow at noon."))
+    bundle = tmp_path / "bundle"
+    run_shadow_inbox([source], bundle)
+    path = bundle / "summary.json"
+    summary = json.loads(path.read_text())
+    summary[field] = value
+    path.write_text(json.dumps(summary), encoding="utf-8")
+    with pytest.raises(ValueError):
+        build_shadow_report(bundle)
+
+
+def test_manifest_digest_binds_parsed_bytes_not_a_later_reread(tmp_path, monkeypatch):
+    source = tmp_path / "message.eml"
+    source.write_bytes(_email("Meeting", "Tomorrow at noon."))
+    bundle = tmp_path / "bundle"
+    run_shadow_inbox([source], bundle)
+    original_parse = shadow_module.parse_inbox_manifest
+
+    def replace_after_parse(payload):
+        entries = original_parse(payload)
+        # Same valid event, different exact bytes and digest. A second read of
+        # the path would falsely bind the old parsed data to the new commitment.
+        changed = payload + b"\n"
+        (bundle / "manifest.jsonl").write_bytes(changed)
+        summary_path = bundle / "summary.json"
+        summary = json.loads(summary_path.read_text())
+        summary["manifest_sha256"] = hashlib.sha256(changed).hexdigest()
+        summary_path.write_text(json.dumps(summary), encoding="utf-8")
+        return entries
+
+    monkeypatch.setattr(shadow_module, "parse_inbox_manifest", replace_after_parse)
+    with pytest.raises(ValueError, match="summary digest"):
+        build_shadow_report(bundle)
+
+
+def test_empty_and_missing_label_logs_remain_unlabeled(tmp_path):
+    path = tmp_path / "labels.jsonl"
+    assert load_analyst_labels(path) == ([], {})
+    path.write_bytes(b"")
+    assert load_analyst_labels(path) == ([], {})
+
+
+@pytest.mark.parametrize("version", [True, 1.0])
+def test_run_rejects_coerced_schema_version(tmp_path, version):
+    source = tmp_path / "message.eml"
+    source.write_bytes(_email("Meeting", "Tomorrow at noon."))
+    bundle = tmp_path / "bundle"
+    run_shadow_inbox([source], bundle)
+    path = bundle / "shadow-run.json"
+    record = json.loads(path.read_text())
+    record["schema_version"] = version
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_shadow_run(bundle)
 
 
 def test_eml_discovery_deduplicates_without_persisting_fingerprints(tmp_path):

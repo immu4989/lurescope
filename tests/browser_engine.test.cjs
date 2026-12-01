@@ -10,6 +10,37 @@ engine.setModel(model);
 const phishing = "Dear customer, verify your account within 24 hours or it will be suspended. Confirm now at https://example.test/login.";
 const benign = "Hi team, the design review moved to Thursday at 2 PM. Please add comments to the shared project folder.";
 
+const authVectors = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/authentication-results.json"), "utf8"));
+assert.equal(authVectors.profile, "asserted-authentication-results-subset-v1");
+assert.equal(authVectors.cases.length, 43);
+for (const item of authVectors.cases) {
+  test("authentication subset: " + item.name, () => {
+    assert.deepEqual(engine.reportedAuthenticationFailures(item.headers), {
+      failed: item.failed, incomplete: item.incomplete,
+    });
+  });
+}
+
+test("authentication assertions are bounded and never downgrade a failed claim", () => {
+  for (const values of [null, "mx; spf=fail", [1], ["x".repeat(16385)],
+    Array(1025).fill("x"), Array(17).fill("x".repeat(16384)),
+    ["mx; spf=pass " + "(".repeat(33) + ")".repeat(33)]]) {
+    assert.deepEqual(engine.reportedAuthenticationFailures(values), {failed: [], incomplete: true});
+  }
+  const benignRaw = "Subject: Notes\n\nRoutine notes.";
+  const plain = engine.triageEmail(benignRaw, "heuristic-v0");
+  for (const [header, expected] of [
+    ["mx.example; spf=pass reason=\"example spf=fail\"", []],
+    ["mx.example; spf = fail", ["email_authentication_failed"]],
+    ["mx.example; spf/2=fail", ["authentication_results_uninterpreted"]],
+  ]) {
+    const result = engine.triageEmail("Authentication-Results: " + header + "\n" + benignRaw, "heuristic-v0");
+    assert.equal(result.content_probability, plain.content_probability);
+    assert.deepEqual(result.evidence.map(item => item.code), expected);
+    assert.equal(result.risk_tier, expected.length ? "review" : plain.risk_tier);
+  }
+});
+
 test("browser header limits count UTF-8 bytes, folds, and final line endings", () => {
   for (const newline of ['\n', '\r\n']) {
     const prefix = 'X-Padding: ' + 'é'.repeat(1000);

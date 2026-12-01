@@ -550,6 +550,104 @@
     return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
   }
 
+  // Header assertions are not gateway trust. Shared vectors cover this subset.
+  const AUTH_KEYWORD = "[A-Za-z0-9][A-Za-z0-9-]*";
+  const AUTH_QUOTED = '"(?:[^"\\\\]|\\\\.)*"';
+  const AUTH_TOKEN = '[^\\x00-\\x20\\x7f-\\x9f()<>@,;:\\\\"/\\[\\]?=]+';
+  const AUTH_BARE = '[^\\x00-\\x20\\x7f-\\x9f"();=\\\\]+';
+  const AUTH_SERVICE = new RegExp("^(?:" + AUTH_QUOTED + "|" + AUTH_TOKEN + ")(?:[ \\t]+([0-9]+))?$");
+  const AUTH_METHOD = new RegExp("^(" + AUTH_KEYWORD + ")[ \\t]*(?:/[ \\t]*([0-9]+)[ \\t]*)?=[ \\t]*(" + AUTH_KEYWORD + ")(?=[ \\t]|$)");
+  const AUTH_PROPERTY = new RegExp("(reason|" + AUTH_KEYWORD + "[ \\t]*\\.[ \\t]*" + AUTH_KEYWORD + ")[ \\t]*=[ \\t]*(?:" + AUTH_QUOTED + "(?:@" + AUTH_BARE + ")?|" + AUTH_BARE + ")(?=[ \\t]|$)", "iy");
+
+  function authenticationClauses(input) {
+    const value = input.replace(/\r?\n[ \t]+/g, " ");
+    if (/[\x00-\x08\x0a-\x1f\x7f-\x9f]/.test(value) || Array.from(value).some(char => {
+      const point = char.codePointAt(0);
+      return point >= 0xd800 && point <= 0xdfff;
+    })) throw new Error("unsupported authentication header characters");
+    const clauses = [];
+    let current = [], depth = 0, quoted = false, escaped = false;
+    for (const char of value) {
+      if (escaped) {
+        if (!depth) current.push(char);
+        escaped = false;
+      } else if (char === "\\" && (depth || quoted)) {
+        if (!depth) current.push(char);
+        escaped = true;
+      } else if (depth) {
+        if (char === "(" && ++depth > MAX_HEADER_NESTING) throw new Error("authentication comment depth");
+        if (char === ")") depth -= 1;
+      } else if (quoted) {
+        current.push(char);
+        if (char === '"') quoted = false;
+      } else if (char === '"') {
+        current.push(char);
+        quoted = true;
+      } else if (char === "(") {
+        current.push(" ");
+        depth = 1;
+      } else if (char === ")" || char === "\\") {
+        throw new Error("unmatched authentication delimiter");
+      } else if (char === ";") {
+        clauses.push(current.join("").replace(/^[ \t]+|[ \t]+$/g, ""));
+        current = [];
+      } else current.push(char);
+    }
+    if (depth || quoted || escaped) throw new Error("unterminated authentication delimiter");
+    clauses.push(current.join("").replace(/^[ \t]+|[ \t]+$/g, ""));
+    return clauses;
+  }
+
+  function authenticationHeaderFailures(value) {
+    const clauses = authenticationClauses(value);
+    const service = AUTH_SERVICE.exec(clauses[0]);
+    if (clauses.length < 2 || !service || (service[1] !== undefined && service[1] !== "1")) {
+      throw new Error("unsupported authentication service");
+    }
+    if (clauses.length === 2 && clauses[1].toLowerCase() === "none") return [];
+    const failures = new Set();
+    for (const clause of clauses.slice(1)) {
+      const method = AUTH_METHOD.exec(clause);
+      if (!method || (method[2] !== undefined && method[2] !== "1")) throw new Error("unsupported authentication method");
+      let position = method[0].length, properties = 0;
+      while (position < clause.length) {
+        while (position < clause.length && " \t".includes(clause[position])) position += 1;
+        if (position === clause.length) break;
+        AUTH_PROPERTY.lastIndex = position;
+        const property = AUTH_PROPERTY.exec(clause);
+        if (!property || (property[1].toLowerCase() === "reason" && properties)) {
+          throw new Error("unsupported authentication property");
+        }
+        properties += 1;
+        position = AUTH_PROPERTY.lastIndex;
+      }
+      const name = method[1].toLowerCase();
+      if (["spf", "dkim", "dmarc"].includes(name) && method[3].toLowerCase() === "fail") failures.add(name);
+    }
+    return [...failures];
+  }
+
+  function reportedAuthenticationFailures(values) {
+    if (!Array.isArray(values) || values.length > MAX_HEADERS || values.some(value =>
+      typeof value !== "string" || value.length > 2 * MAX_HEADER_BYTES
+    )) return {failed: [], incomplete: true};
+    const lengths = values.map(value => Array.from(value).length);
+    if (lengths.some(size => size > MAX_HEADER_BYTES) || lengths.reduce((a, b) => a + b, 0) > MAX_TOTAL_HEADER_BYTES) {
+      return {failed: [], incomplete: true};
+    }
+    const failed = new Set();
+    let incomplete = false;
+    for (const value of values) {
+      try {
+        authenticationHeaderFailures(value).forEach(name => failed.add(name));
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+        incomplete = true;
+      }
+    }
+    return {failed: [...failed].sort(), incomplete};
+  }
+
   function emailEvidence(parsed) {
     const evidence = [];
     if (!parsed.body) {
@@ -586,8 +684,10 @@
         evidence.push({code:"ip_literal_url", severity:"medium", title:"Link uses an IP address", detail:`The message links directly to ${domain} instead of a named domain.`});
       }
     }
-    const authentication = parsed.authentication_results.join(" ").toLowerCase();
-    const failed = ["spf", "dkim", "dmarc"].filter((name) => new RegExp(`\\b${name}=fail\\b`).test(authentication)).sort();
+    const {failed, incomplete} = reportedAuthenticationFailures(parsed.authentication_results);
+    if (incomplete) {
+      evidence.push({code:"authentication_results_uninterpreted", severity:"medium", title:"Authentication header interpretation is incomplete", detail:"An Authentication-Results header is malformed or outside the supported parsing profile. No sender authentication was performed; verify original gateway evidence."});
+    }
     if (failed.length) {
       evidence.push({code:"email_authentication_failed", severity:"medium", title:"Header reports email authentication failure", detail:`Authentication-Results reports failure for ${failed.join(", ")}; verify that the header came from a trusted gateway.`});
     }
@@ -687,5 +787,6 @@
     normalize,
     attackMessage,
     triageEmail,
+    reportedAuthenticationFailures,
   };
 }));

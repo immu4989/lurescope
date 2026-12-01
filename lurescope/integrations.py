@@ -12,7 +12,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import __version__
+from .email_risk import validate_email_risk_claim
 from .inbox import INBOX_SCHEMA, MAX_INBOX_MESSAGES
+from .json_limits import strict_json_loads
+from .local_io import read_regular_file
 
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 EXPORT_FORMATS = (
@@ -67,13 +70,13 @@ def _require_exact_keys(
         raise ValueError(f"manifest line {line_number} field {field} must be an object")
     actual = set(value)
     if actual != expected:
-        unexpected = sorted(actual - expected)
-        missing = sorted(expected - actual)
+        unexpected = actual - expected
+        missing = expected - actual
         detail = []
         if unexpected:
-            detail.append(f"unexpected keys: {', '.join(unexpected)}")
+            detail.append(f"unexpected field count: {len(unexpected)}")
         if missing:
-            detail.append(f"missing keys: {', '.join(missing)}")
+            detail.append(f"missing field count: {len(missing)}")
         raise ValueError(
             f"manifest line {line_number} field {field} violates the v1 schema "
             f"({'; '.join(detail)})"
@@ -105,7 +108,8 @@ def _validate_timestamp(value: Any, line_number: int, field: str) -> None:
 
 def _validate_processed_values(entry: Dict[str, Any], line_number: int) -> None:
     risk_tier = entry["risk_tier"]
-    if risk_tier not in _ACTIONS or entry["recommended_action"] != _ACTIONS[risk_tier]:
+    if (not isinstance(risk_tier, str) or risk_tier not in _ACTIONS
+            or entry["recommended_action"] != _ACTIONS[risk_tier]):
         raise ValueError(f"manifest line {line_number} has inconsistent risk routing")
 
     assessment = entry["assessment"]
@@ -123,11 +127,11 @@ def _validate_processed_values(entry: Dict[str, Any], line_number: int) -> None:
         if (
             isinstance(value, bool)
             or not isinstance(value, (int, float))
-            or not math.isfinite(value)
             or not 0 <= value <= 1
+            or not math.isfinite(value)
         ):
             raise ValueError(f"manifest line {line_number} assessment.{key} is invalid")
-    if assessment["label"] not in {"fraud", "benign"}:
+    if assessment["label"] not in ("fraud", "benign"):
         raise ValueError(f"manifest line {line_number} has an invalid assessment label")
     policy_id = assessment["policy_id"]
     if policy_id is not None and (
@@ -160,14 +164,26 @@ def _validate_processed_values(entry: Dict[str, Any], line_number: int) -> None:
         <= resilience["eligible_attack_count"] <= resilience["attack_count"]
     ):
         raise ValueError(f"manifest line {line_number} resilience counts are inconsistent")
+    flagged = assessment["fraud_probability"] >= assessment["threshold"]
+    if (
+        assessment["label"] != ("fraud" if flagged else "benign")
+        or resilience["clean_flagged"] != flagged
+        or resilience["eligible_attack_count"] != (resilience["attack_count"] if flagged else 0)
+    ):
+        raise ValueError(
+            f"manifest line {line_number} has inconsistent assessment/resilience claims"
+        )
 
     proof = entry["proof"]
+    validate_email_risk_claim(risk_tier, assessment["fraud_probability"],
+                              assessment["threshold"], evidence_codes)
     expected_files = {
         "statement": f"{entry['case_id']}.lureproof.json",
         "dsse": f"{entry['case_id']}.lureproof.dsse.json",
     }
     artifact_type = proof["artifact_type"]
-    if artifact_type not in expected_files or proof["file"] != expected_files[artifact_type]:
+    if (not isinstance(artifact_type, str) or artifact_type not in expected_files
+            or proof["file"] != expected_files[artifact_type]):
         raise ValueError(f"manifest line {line_number} has inconsistent proof metadata")
     if not isinstance(proof["statement_sha256"], str) or not _SHA256.fullmatch(
         proof["statement_sha256"]
@@ -191,7 +207,8 @@ def _validate_entry_shape(entry: Any, line_number: int) -> Dict[str, Any]:
     """Enforce the privacy allowlist before an event reaches any export format."""
     if not isinstance(entry, dict):
         raise ValueError(f"manifest line {line_number} must be a JSON object")
-    if entry.get("schema") != INBOX_SCHEMA or entry.get("schema_version") != 1:
+    if (entry.get("schema") != INBOX_SCHEMA
+            or type(entry.get("schema_version")) is not int or entry["schema_version"] != 1):
         raise ValueError(f"manifest line {line_number} is not an inbox-manifest v1 event")
     _validate_timestamp(entry.get("generated_at"), line_number, "generated_at")
     if not _CASE_ID.fullmatch(str(entry.get("case_id", ""))):
@@ -217,24 +234,42 @@ def _validate_entry_shape(entry: Any, line_number: int) -> Dict[str, Any]:
     return entry
 
 
+def _validate_unique_entries(entries: List[Dict[str, Any]]) -> None:
+    if len({entry["case_id"] for entry in entries}) != len(entries):
+        raise ValueError("manifest has duplicate case identifiers")
+    if len({entry["input_index"] for entry in entries}) != len(entries):
+        raise ValueError("manifest has duplicate input indices")
+
+
 def load_inbox_manifest(path: Path) -> List[Dict[str, Any]]:
     """Load a bounded v1 manifest and reject mixed or malformed event streams."""
-    path = Path(path)
-    if path.stat().st_size > MAX_MANIFEST_BYTES:
+    return parse_inbox_manifest(read_regular_file(
+        path, maximum=MAX_MANIFEST_BYTES, label="manifest", allow_empty=True,
+    ))
+
+
+def parse_inbox_manifest(payload: bytes) -> List[Dict[str, Any]]:
+    """Validate an already-read manifest so its digest binds the parsed bytes."""
+    if len(payload) > MAX_MANIFEST_BYTES:
         raise ValueError(f"manifest exceeds the {MAX_MANIFEST_BYTES} byte safety limit")
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("manifest is not valid UTF-8") from exc
     entries: List[Dict[str, Any]] = []
-    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        if not line.strip():
+    for line_number, line in enumerate(text.split("\n"), start=1):
+        if not line.strip(" \t\r"):
             continue
+        if len(entries) >= MAX_INBOX_MESSAGES:
+            raise ValueError(f"manifest exceeds the {MAX_INBOX_MESSAGES} event safety limit")
         try:
-            entry = json.loads(line)
-        except json.JSONDecodeError as exc:
+            entry = strict_json_loads(line)
+        except ValueError as exc:
             raise ValueError(f"manifest line {line_number} is not valid JSON") from exc
         entries.append(_validate_entry_shape(entry, line_number))
-        if len(entries) > MAX_INBOX_MESSAGES:
-            raise ValueError(f"manifest exceeds the {MAX_INBOX_MESSAGES} event safety limit")
     if not entries:
         raise ValueError("manifest contains no events")
+    _validate_unique_entries(entries)
     return entries
 
 
@@ -281,13 +316,16 @@ def _validated_labels(
             raise ValueError("analyst label violates the v1 privacy allowlist")
         if (
             event.get("schema") != _SHADOW_LABEL_SCHEMA
+            or type(event.get("schema_version")) is not int
             or event.get("schema_version") != 1
             or event.get("case_id") != case_id
-            or event.get("label") not in _ANALYST_LABELS
-            or event.get("reason_code") not in _LABEL_REASONS
+            or not isinstance(event.get("label"), str)
+            or event["label"] not in _ANALYST_LABELS
+            or not isinstance(event.get("reason_code"), str)
+            or event["reason_code"] not in _LABEL_REASONS
         ):
             raise ValueError("analyst label is inconsistent or unsupported")
-        _stix_timestamp(str(event.get("labeled_at", "")))
+        _validate_timestamp(event.get("labeled_at"), 0, "labeled_at")
     return labels_by_case
 
 
@@ -498,10 +536,15 @@ def render_export(
     labels_by_case: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> bytes:
     """Render without making any network call or adding credentials."""
+    if not isinstance(entries, list):
+        raise ValueError("manifest events must be a list")
+    if len(entries) > MAX_INBOX_MESSAGES:
+        raise ValueError(f"manifest exceeds the {MAX_INBOX_MESSAGES} event safety limit")
     reviewed_formats = {"ocsf-1.8", "ecs-9.4", "stix-2.1"}
     if labels_by_case and output_format not in reviewed_formats:
         raise ValueError("analyst labels are supported only by OCSF, ECS, and STIX exports")
     entries = [_validate_entry_shape(entry, index) for index, entry in enumerate(entries, 1)]
+    _validate_unique_entries(entries)
     processed = [entry for entry in entries if entry["status"] == "processed"]
     labels = _validated_labels(
         labels_by_case, {entry["case_id"] for entry in processed}

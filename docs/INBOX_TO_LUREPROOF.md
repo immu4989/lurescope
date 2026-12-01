@@ -113,6 +113,32 @@ the event envelope and endpoint in its
 [HEC event-format guide](https://help.splunk.com/en/splunk-enterprise/get-data-in/get-started-with-getting-data-in/9.0/get-data-with-http-event-collector/format-events-for-http-event-collector).
 The export command itself performs no network call and reads no HEC token.
 
+### Unreleased source-branch consistency checks
+
+Before any format is rendered, the detector label and clean flag must agree with
+`fraud_probability >= threshold`, including equality at zero. Eligible attack
+count must equal attack count for a clean-flagged case and zero otherwise;
+recoveries cannot exceed evasions, which cannot exceed eligibility. A flagged
+detector assessment cannot claim a lower-than-high risk tier. A benign detector
+label may still have high risk because separate message context can require
+review; the exporter does not reconstruct missing context or rescore messages.
+LureProof verification now rejects that same flagged-risk downgrade.
+
+Both file intake and direct rendering reject duplicate case IDs or input indices,
+including collisions between processed and failed cases. Direct rendering shares
+the 1,000-event budget; it does not silently deduplicate, truncate, renumber or
+repair evidence. Valid subsets with noncontiguous input indices remain supported.
+Rejected input produces no export file. Existing output files are never replaced.
+Empty direct render lists retain their previous format-specific empty output;
+an empty input manifest remains an error.
+
+These checks establish only internal consistency of the supplied claims. Exporting
+a manifest does not load referenced proofs, verify signatures, authenticate its
+issuer, prove cohort completeness or confirm a real incident. Validate the source
+bundle and trusted keys separately. OCSF/ECS processed-case exports and STIX's
+selection policy still omit some event types by design; retain the source manifest
+and error counts rather than treating export length as the full denominator.
+
 ## Microsoft Sentinel / Azure Monitor
 
 Create a JSON array flattened to stable custom-log columns:

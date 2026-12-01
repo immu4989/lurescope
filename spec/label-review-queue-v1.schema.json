@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/immu4989/lurescope/spec/label-review-queue/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schema_version",
+    "comparison_sha256",
+    "cases"
+  ],
+  "properties": {
+    "schema": {
+      "const": "https://github.com/immu4989/lurescope/spec/label-review-queue/v1"
+    },
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "comparison_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "cases": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "case_id",
+          "first_label",
+          "second_label",
+          "reasons"
+        ],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "pattern": "^case-[a-f0-9]{16}$"
+          },
+          "first_label": {
+            "enum": [
+              "fraud",
+              "benign",
+              "uncertain",
+              null
+            ]
+          },
+          "second_label": {
+            "enum": [
+              "fraud",
+              "benign",
+              "uncertain",
+              null
+            ]
+          },
+          "reasons": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "first_review_missing",
+                "second_review_missing",
+                "first_review_uncertain",
+                "second_review_uncertain",
+                "labels_disagree"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

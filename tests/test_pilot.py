@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -120,6 +121,41 @@ def _email(subject: str, body: str) -> bytes:
     return message.as_bytes()
 
 
+@pytest.mark.parametrize("case,code", [
+    ("pass", 0), ("fail", 1), ("insufficient_evidence", 1),
+    ("tampered", 2), ("different_plan", 2), ("missing_gate", 2),
+])
+def test_cli_verifies_saved_gate_without_refreshing_evidence(
+    tmp_path, monkeypatch, capsys, case, code,
+):
+    source = tmp_path / "registered-plan.json"
+    _create_plan(source)
+    report = (_report(true_positive=90, false_negative=10, routed=90) if case == "fail"
+              else _report(processed=399, benign=299, latest=399, true_negative=299)
+              if case == "insufficient_evidence" else _report())
+    bundle = _fake_bundle(tmp_path, monkeypatch, report)
+    (bundle / "pilot-plan.json").write_bytes(source.read_bytes())
+    gate = build_pilot_gate(bundle, source)
+    gate["generated_at"] = "2100-01-01T00:00:00+00:00"
+    if case == "tampered":
+        gate["metrics"]["processed_count"] += 1
+    if case == "different_plan":
+        source.write_bytes(source.read_bytes() + b"\n")
+    if case != "missing_gate":
+        (bundle / "pilot-gate.json").write_text(json.dumps(gate))
+    (bundle / "pilot-gate.md").write_text("must not refresh this saved human report")
+    before = {p.name: p.read_bytes() for p in bundle.iterdir()}
+    assert main(["shadow", "verify-gate", str(bundle), "--plan", str(source)]) == code
+    assert {p.name: p.read_bytes() for p in bundle.iterdir()} == before
+    captured = capsys.readouterr()
+    if code != 2:
+        assert f"reproduced {case}" in captured.out
+        assert "read-only" in captured.out
+    else:
+        assert captured.out == ""
+        assert captured.err
+
+
 def test_plan_is_strict_private_non_overwriting_and_schema_valid(tmp_path):
     path = tmp_path / "pilot-plan.json"
     plan = _create_plan(path)
@@ -154,6 +190,11 @@ def test_plan_is_strict_private_non_overwriting_and_schema_valid(tmp_path):
         load_pilot_plan(path)
 
 
+def test_pilot_plan_refuses_extreme_confidence_even_with_fixed_tail_math(tmp_path):
+    with pytest.raises(ValueError, match="confidence must be between"):
+        _create_plan(tmp_path / "plan.json", confidence=1e-20)
+
+
 def test_exact_bounds_and_pre_registered_gate_pass(tmp_path, monkeypatch):
     plan_path = tmp_path / "pilot-plan.json"
     _create_plan(plan_path)
@@ -181,6 +222,133 @@ def test_exact_bounds_and_pre_registered_gate_pass(tmp_path, monkeypatch):
     jsonschema.Draft202012Validator(
         schema, format_checker=jsonschema.FormatChecker()
     ).validate(gate)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("schema_version", True), ("schema_version", 1.0), ("plan_id", 123),
+])
+def test_plan_rejects_coerced_identity_types(tmp_path, field, value):
+    path = tmp_path / "plan.json"
+    plan = _create_plan(path)
+    plan[field] = value
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_pilot_plan(path)
+
+
+def test_probability_overflow_is_a_validation_error(tmp_path):
+    path = tmp_path / "plan.json"
+    plan = _create_plan(path)
+    plan["confidence"] = 10 ** 1000
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_pilot_plan(path)
+
+
+def test_plan_fingerprint_hashes_the_same_bytes_it_validates(tmp_path, monkeypatch):
+    path = tmp_path / "plan.json"
+    _create_plan(path)
+    first = path.read_bytes()
+    second = first + b"\n"
+    reads = []
+
+    def alternating_read(unused, *args):
+        reads.append(1)
+        return first if len(reads) == 1 else second
+
+    monkeypatch.setattr(pilot_module, "_read_regular", alternating_read)
+    assert pilot_plan_sha256(path) == hashlib.sha256(first).hexdigest()
+    assert len(reads) == 1
+
+
+def test_gate_does_not_parse_a_different_plan_from_its_commitment(tmp_path, monkeypatch):
+    path = tmp_path / "plan.json"
+    _create_plan(path)
+    bundle = _fake_bundle(tmp_path, monkeypatch)
+    original_bytes = path.read_bytes()
+    original_loader = pilot_module._load_strict_json
+
+    def replace_during_separate_parse(source, *args):
+        if source != path:
+            return original_loader(source, *args)
+        changed = json.loads(original_bytes)
+        changed["acceptance"]["max_routed_count"] = 99
+        path.write_text(json.dumps(changed), encoding="utf-8")
+        try:
+            return original_loader(source, *args)
+        finally:
+            path.write_bytes(original_bytes)
+
+    monkeypatch.setattr(pilot_module, "_load_strict_json", replace_during_separate_parse)
+    gate = build_pilot_gate(bundle, path)
+    assert gate["verdict"] == "pass"
+    assert gate["plan_binding"]["sha256"] == hashlib.sha256(original_bytes).hexdigest()
+
+
+def test_gate_publication_checks_registered_source_binding(tmp_path, monkeypatch):
+    path = tmp_path / "plan.json"
+    _create_plan(path)
+    bundle = _fake_bundle(tmp_path, monkeypatch)
+    gate = build_pilot_gate(bundle, path)
+    gate["plan_binding"]["sha256"] = "f" * 64
+    monkeypatch.setattr(pilot_module, "build_pilot_gate", lambda *args: gate)
+    with pytest.raises(ValueError, match="plan"):
+        pilot_module.write_pilot_gate(bundle, path)
+    assert not (bundle / "pilot-gate.json").exists()
+
+
+def test_gate_replay_checks_the_supplied_plan_after_evaluation(tmp_path, monkeypatch):
+    path = tmp_path / "plan.json"
+    _create_plan(path)
+    bundle = _fake_bundle(tmp_path, monkeypatch)
+    (bundle / "pilot-plan.json").write_bytes(path.read_bytes())
+    gate = build_pilot_gate(bundle, path)
+    gate["generated_at"] = "2100-01-01T00:00:00+00:00"
+    gate["plan_binding"]["sha256"] = "f" * 64
+    (bundle / "pilot-gate.json").write_text(json.dumps(gate), encoding="utf-8")
+    monkeypatch.setattr(pilot_module, "build_pilot_gate", lambda *args: gate)
+    with pytest.raises(ValueError, match="supplied assurance plan"):
+        pilot_module.load_pilot_gate(bundle, path)
+
+
+@pytest.mark.parametrize("payload", ["{}", b" " * (pilot_module.MAX_PILOT_PLAN_BYTES + 1)])
+def test_plan_byte_parser_checks_input_type_and_limit(payload):
+    with pytest.raises(ValueError, match="bounded UTF-8 bytes"):
+        pilot_module.parse_pilot_plan(payload)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("schema_version", True), ("schema_version", 1.0),
+    ("aggregate_only", 1), ("processed_count", 400.0),
+])
+def test_gate_replay_rejects_equal_but_wrong_json_types(
+    tmp_path, monkeypatch, field, value,
+):
+    plan_path = tmp_path / "pilot-plan.json"
+    _create_plan(plan_path)
+    bundle = _fake_bundle(tmp_path, monkeypatch)
+    expected = build_pilot_gate(bundle, plan_path)
+    expected["generated_at"] = "2100-01-01T00:00:00+00:00"
+    actual = json.loads(json.dumps(expected))
+    target = (actual["privacy"] if field == "aggregate_only" else
+              actual["metrics"] if field == "processed_count" else actual)
+    target[field] = value
+    assert actual == expected  # Python equality is not JSON type validation.
+    monkeypatch.setattr(pilot_module, "build_pilot_gate", lambda *args: expected)
+    (bundle / "pilot-gate.json").write_text(json.dumps(actual), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not match"):
+        pilot_module.load_pilot_gate(bundle)
+
+
+@pytest.mark.parametrize("payload", [
+    b'{"x": 1e999}', b'{"x": "\\ud800"}',
+    b'[' * 129 + b'0' + b']' * 129,
+])
+def test_pilot_json_rejects_unsafe_scalar_and_structure(tmp_path, payload):
+    path = tmp_path / "plan.json"
+    path.write_bytes(payload)
+    with pytest.raises(ValueError):
+        pilot_module._load_strict_json(path)
 
 
 def test_gate_distinguishes_insufficient_evidence_from_performance_failure(

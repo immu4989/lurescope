@@ -24,6 +24,15 @@ def _read_signing_key(path: Optional[str]) -> Optional[bytes]:
     return read_regular_file(Path(path), maximum=64 * 1024, label="signing key", private=True)
 
 
+def _read_public_key(path: Optional[str]) -> Optional[bytes]:
+    """Bound local trust-key input without imposing private-key permissions."""
+    if path is None:
+        return None
+    from .local_io import read_regular_file
+
+    return read_regular_file(Path(path), maximum=64 * 1024, label="public key")
+
+
 def _serve(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="lurescope", description="Run the LureScope API + lab.")
     parser.add_argument("--host", default="127.0.0.1")
@@ -405,8 +414,50 @@ def _shadow(argv: Sequence[str]) -> int:
     gate_parser.add_argument("bundle", help="Shadow Inbox bundle directory")
     gate_parser.add_argument("--plan", required=True, help="pre-run Pilot Gate plan JSON")
 
+    verify_gate_parser = commands.add_parser(
+        "verify-gate", help="read-only reconstruction of a saved gate against source evidence"
+    )
+    verify_gate_parser.add_argument("bundle", help="existing Shadow Inbox bundle directory")
+    verify_gate_parser.add_argument(
+        "--plan", required=True, help="independently retained pre-run Pilot Gate plan JSON"
+    )
+
+    for command in ("compare-labels", "verify-label-comparison"):
+        review_parser = commands.add_parser(
+            command, help="compare two review logs or read-only replay their retained comparison"
+        )
+        review_parser.add_argument("bundle", help="the shared original Shadow Inbox cohort")
+        review_parser.add_argument(
+            "--first", required=True, help="first retained analyst JSONL log"
+        )
+        review_parser.add_argument(
+            "--second", required=True, help="second retained analyst JSONL log"
+        )
+        review_parser.add_argument(
+            "--out", required=True, help="new or retained private comparison directory"
+        )
+
     args = parser.parse_args(argv)
     try:
+        if args.shadow_command in {"compare-labels", "verify-label-comparison"}:
+            from .label_review import verify_label_comparison, write_label_comparison
+
+            try:
+                arguments = (Path(args.bundle), Path(args.first), Path(args.second), Path(args.out))
+                if args.shadow_command == "compare-labels":
+                    result = write_label_comparison(*arguments)
+                    code = 0 if result["state"] == "concordant" else 1
+                else:
+                    result = verify_label_comparison(*arguments)
+                    code = 0 if result["matches_replay"] else 1
+                print(json.dumps(result, sort_keys=True, allow_nan=False))
+                return code
+            except (OSError, ValueError):
+                print(
+                    "! label comparison rejected invalid, unavailable, or existing output evidence",
+                    file=sys.stderr,
+                )
+                return 2
         if args.shadow_command == "plan":
             from .pilot import create_pilot_plan, pilot_plan_sha256
 
@@ -474,6 +525,13 @@ def _shadow(argv: Sequence[str]) -> int:
                 f"Pilot Gate: {gate['verdict']}; wrote pilot-gate.json and "
                 f"pilot-gate.md in {args.bundle}"
             )
+            return 0 if gate["verdict"] == "pass" else 1
+
+        if args.shadow_command == "verify-gate":
+            from .pilot import load_pilot_gate
+
+            gate = load_pilot_gate(Path(args.bundle), Path(args.plan))
+            print(f"Pilot Gate: reproduced {gate['verdict']}; read-only evidence verification")
             return 0 if gate["verdict"] == "pass" else 1
 
         from .shadow import write_shadow_reports
@@ -633,7 +691,7 @@ def _lureeval(argv: Sequence[str]) -> int:
 
         from .lureeval import verify_lureeval_receipt
 
-        public_key = Path(args.public_key).read_bytes() if args.public_key else None
+        public_key = _read_public_key(args.public_key) if args.public_key else None
         verification = verify_lureeval_receipt(
             Path(args.artifact),
             public_key_pem=public_key,
@@ -1212,14 +1270,9 @@ def _monitor(argv: Sequence[str]) -> int:
             policy = None
             policy_digest = None
             if args.policy:
-                from .policy import load_policy
+                from .policy import load_policy_with_digest
 
-                policy_path = Path(args.policy)
-                policy_bytes = policy_path.read_bytes()
-                if len(policy_bytes) > 2 * 1024 * 1024:
-                    raise ValueError("decision policy exceeds the 2 MB safety limit")
-                policy = load_policy(str(policy_path.resolve()))
-                policy_digest = hashlib.sha256(policy_bytes).hexdigest()
+                policy, policy_digest = load_policy_with_digest(args.policy)
             detector = args.detector or (policy.detector if policy else "tfidf-logreg")
             threshold = args.threshold
             if threshold is None:
@@ -1228,11 +1281,17 @@ def _monitor(argv: Sequence[str]) -> int:
                 raise ValueError("--detector conflicts with the bound decision policy")
             if policy and threshold != policy.threshold:
                 raise ValueError("--threshold conflicts with the bound decision policy")
+            artifact_digest = detector_artifact_sha256(detector)
+            if (policy and policy.detector_binding is not None
+                    and policy.detector_binding.artifact_sha256 != artifact_digest):
+                raise ValueError("monitor artifact conflicts with the bound decision policy")
             fpr_limit = args.fpr_limit
             if fpr_limit is None:
-                fpr_limit = policy.target_fpr if policy and policy.target_fpr else 0.01
+                fpr_limit = (
+                    policy.target_fpr if policy and policy.target_fpr is not None else 0.01
+                )
             signer_public = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             plan = create_monitor_bundle(
                 Path(args.out),
@@ -1243,7 +1302,7 @@ def _monitor(argv: Sequence[str]) -> int:
                 family_alpha=args.family_alpha,
                 sampling=args.sampling,
                 labeling_protocol=args.labeling_protocol,
-                detector_artifact_sha256=detector_artifact_sha256(detector),
+                detector_artifact_sha256=artifact_digest,
                 policy_id=policy.policy_id if policy else None,
                 policy_sha256=policy_digest,
                 signer_public_key_pem=signer_public,
@@ -1291,7 +1350,7 @@ def _monitor(argv: Sequence[str]) -> int:
                 print("boundary: a breach is evidence under the plan assumptions, not causality")
             return 1 if entry["family_status"] == "breach" else 0
 
-        public_key = Path(args.public_key).read_bytes() if args.public_key else None
+        public_key = _read_public_key(args.public_key) if args.public_key else None
         result = verify_monitor_bundle(Path(args.bundle), public_key_pem=public_key)
         if args.json:
             print(json.dumps(result, indent=2, sort_keys=True))
@@ -1410,7 +1469,7 @@ def _boundary(argv: Sequence[str]) -> int:
             monitor = report["monitor"]
             acceptance = report["acceptance"]
             signer_public = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             plan = create_boundary_bundle(
                 Path(args.out),
@@ -1464,7 +1523,7 @@ def _boundary(argv: Sequence[str]) -> int:
                 print("boundary: response is recorded for a human authority, never executed")
             return 1 if entry["decision"]["boundary_status"] == "breach" else 0
 
-        public_key = Path(args.public_key).read_bytes() if args.public_key else None
+        public_key = _read_public_key(args.public_key) if args.public_key else None
         if args.boundary_command == "export-oscal":
             document = export_boundary_oscal(
                 Path(args.bundle), Path(args.out), public_key_pem=public_key
@@ -1541,7 +1600,7 @@ def _boundary_watch(argv: Sequence[str]) -> int:
         if args.command == "init":
             from .boundary_watch import create_boundary_watch
 
-            signer = Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+            signer = _read_public_key(args.signer_public_key) if args.signer_public_key else None
             plan = create_boundary_watch(
                 Path(args.out),
                 plan_id=args.plan_id,
@@ -1583,7 +1642,7 @@ def _boundary_watch(argv: Sequence[str]) -> int:
             return 1 if entry["family_status"] == "breach" else 0
         from .watch import verify_monitor_bundle
 
-        key = Path(args.public_key).read_bytes() if args.public_key else None
+        key = _read_public_key(args.public_key) if args.public_key else None
         result = verify_monitor_bundle(Path(args.bundle), public_key_pem=key)
         if args.json:
             print(json.dumps(result, indent=2, sort_keys=True))
@@ -1643,11 +1702,11 @@ def _agent_assurance(argv: Sequence[str]) -> int:
         )
 
         boundary_key = (
-            Path(args.boundary_public_key).read_bytes() if args.boundary_public_key else None
+            _read_public_key(args.boundary_public_key) if args.boundary_public_key else None
         )
         if args.command == "create":
             signer_public = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             signing_key = _read_signing_key(args.signing_key)
             portfolio = create_assurance_portfolio(
@@ -1667,7 +1726,7 @@ def _agent_assurance(argv: Sequence[str]) -> int:
             print("boundary: combined evidence is not certification or authorization")
             return 0 if portfolio["overall_status"] == "pass" else 1
         portfolio_key = (
-            Path(args.portfolio_public_key).read_bytes() if args.portfolio_public_key else None
+            _read_public_key(args.portfolio_public_key) if args.portfolio_public_key else None
         )
         if args.command == "export-oscal":
             document = export_assurance_oscal(
@@ -1752,7 +1811,7 @@ def _witness(argv: Sequence[str]) -> int:
             raise ValueError("--bundle-public-key requires --bundle")
 
         if args.command == "request":
-            key = Path(args.public_key).read_bytes() if args.public_key else None
+            key = _read_public_key(args.public_key) if args.public_key else None
             request = create_witness_request(
                 Path(args.bundle),
                 Path(args.out),
@@ -1779,18 +1838,18 @@ def _witness(argv: Sequence[str]) -> int:
             result = verify_witness_receipt(
                 Path(args.request),
                 Path(args.receipt),
-                public_key_pem=Path(args.public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.public_key),
             )
         else:
             result = verify_witness_quorum(
                 Path(args.request),
                 [Path(path) for path in args.receipt],
-                [Path(path).read_bytes() for path in args.public_key],
+                [_read_public_key(path) for path in args.public_key],
                 minimum_witnesses=args.minimum,
             )
         if args.bundle:
             bundle_key = (
-                Path(args.bundle_public_key).read_bytes() if args.bundle_public_key else None
+                _read_public_key(args.bundle_public_key) if args.bundle_public_key else None
             )
             verify_witness_request_binding(
                 Path(args.request), Path(args.bundle), public_key_pem=bundle_key
@@ -1871,18 +1930,18 @@ def _invariant(argv: Sequence[str]) -> int:
         )
 
         before_key = (
-            Path(args.before_public_key).read_bytes()
+            _read_public_key(args.before_public_key)
             if getattr(args, "before_public_key", None)
             else None
         )
         after_key = (
-            Path(args.after_public_key).read_bytes()
+            _read_public_key(args.after_public_key)
             if getattr(args, "after_public_key", None)
             else None
         )
         if args.command == "create":
             public_key = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             signing_key = _read_signing_key(args.signing_key)
             result = create_invariant_bundle(
@@ -1899,7 +1958,7 @@ def _invariant(argv: Sequence[str]) -> int:
             label = "INVARIANT BUNDLE CREATED"
             destination = args.out
         elif args.command == "verify":
-            public_key = Path(args.public_key).read_bytes() if args.public_key else None
+            public_key = _read_public_key(args.public_key) if args.public_key else None
             verified = verify_invariant_bundle(Path(args.bundle), public_key_pem=public_key)
             result = {
                 key: value for key, value in verified.items() if key not in {"plan", "evaluation"}
@@ -2001,18 +2060,18 @@ def _range_evidence(argv: Sequence[str]) -> int:
         )
 
         before_key = (
-            Path(args.before_public_key).read_bytes()
+            _read_public_key(args.before_public_key)
             if getattr(args, "before_public_key", None)
             else None
         )
         after_key = (
-            Path(args.after_public_key).read_bytes()
+            _read_public_key(args.after_public_key)
             if getattr(args, "after_public_key", None)
             else None
         )
         if args.command == "create":
             public_key = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             signing_key = _read_signing_key(args.signing_key)
             result = create_range_bundle(
@@ -2027,7 +2086,7 @@ def _range_evidence(argv: Sequence[str]) -> int:
             label = "LURERANGE BUNDLE CREATED"
             destination = args.out
         elif args.command == "verify":
-            public_key = Path(args.public_key).read_bytes() if args.public_key else None
+            public_key = _read_public_key(args.public_key) if args.public_key else None
             verified = verify_range_bundle(Path(args.bundle), public_key_pem=public_key)
             result = {key: value for key, value in verified.items() if key != "report"}
             status = result["overall_status"]
@@ -2148,21 +2207,21 @@ def _runtime_evidence(argv: Sequence[str]) -> int:
         )
 
         before_key = (
-            Path(args.before_public_key).read_bytes()
+            _read_public_key(args.before_public_key)
             if getattr(args, "before_public_key", None)
             else None
         )
         after_key = (
-            Path(args.after_public_key).read_bytes()
+            _read_public_key(args.after_public_key)
             if getattr(args, "after_public_key", None)
             else None
         )
         public_key = (
-            Path(args.public_key).read_bytes() if getattr(args, "public_key", None) else None
+            _read_public_key(args.public_key) if getattr(args, "public_key", None) else None
         )
         if args.command == "create":
             signer_public = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             signing_key = _read_signing_key(args.signing_key)
             result = create_runtime_bundle(
@@ -2470,15 +2529,15 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
         from .revocation_topology import load_revocation_topology_audit
 
         public_key = (
-            Path(args.public_key).read_bytes() if getattr(args, "public_key", None) else None
+            _read_public_key(args.public_key) if getattr(args, "public_key", None) else None
         )
         before_key = (
-            Path(args.before_public_key).read_bytes()
+            _read_public_key(args.before_public_key)
             if getattr(args, "before_public_key", None)
             else None
         )
         after_key = (
-            Path(args.after_public_key).read_bytes()
+            _read_public_key(args.after_public_key)
             if getattr(args, "after_public_key", None)
             else None
         )
@@ -2516,7 +2575,7 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
                 Path(args.bundle),
                 Path(args.out),
                 gate_id=args.gate_id,
-                bundle_public_key_pem=Path(args.bundle_public_key).read_bytes(),
+                bundle_public_key_pem=_read_public_key(args.bundle_public_key),
                 expected_bundle_key_id=args.expected_bundle_key_id,
                 maximum_allowed_convergence_ms=args.maximum_allowed_convergence_ms,
                 minimum_run_generated_at=args.minimum_run_generated_at,
@@ -2536,7 +2595,7 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
                 Path(args.topology_audit),
                 Path(args.otel_projection),
                 Path(args.bundle),
-                bundle_public_key_pem=Path(args.bundle_public_key).read_bytes(),
+                bundle_public_key_pem=_read_public_key(args.bundle_public_key),
                 expected_bundle_key_id=args.expected_bundle_key_id,
                 maximum_allowed_convergence_ms=args.maximum_allowed_convergence_ms,
                 minimum_run_generated_at=args.minimum_run_generated_at,
@@ -2549,7 +2608,7 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
             label, destination = "LUREREVOKE DEPLOYMENT GATE VERIFIED", args.gate
         elif args.command == "create":
             signer_public = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             signing_key = _read_signing_key(args.signing_key)
             result = create_revocation_bundle(
@@ -2595,7 +2654,7 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
                 system_id=args.system_id,
                 environment=args.environment,
                 receiver_name=args.receiver_name,
-                signer_public_key_pem=Path(args.signer_public_key).read_bytes(),
+                signer_public_key_pem=_read_public_key(args.signer_public_key),
             )
             status = "initialized"
             label, destination = "LUREREVOKE REGISTRY INITIALIZED", args.out
@@ -2603,9 +2662,9 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
             result = append_revocation_registry(
                 Path(args.registry),
                 Path(args.bundle),
-                registry_public_key_pem=Path(args.registry_public_key).read_bytes(),
+                registry_public_key_pem=_read_public_key(args.registry_public_key),
                 registry_signing_key_pem=_read_signing_key(args.registry_signing_key),
-                bundle_public_key_pem=Path(args.bundle_public_key).read_bytes(),
+                bundle_public_key_pem=_read_public_key(args.bundle_public_key),
                 registered_at=args.registered_at,
             )
             status = "appended"
@@ -2613,7 +2672,7 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
         elif args.command == "registry-verify":
             result = verify_revocation_registry(
                 Path(args.registry),
-                public_key_pem=Path(args.registry_public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.registry_public_key),
                 trusted_head_statement=(
                     Path(args.trusted_head_statement) if args.trusted_head_statement else None
                 ),
@@ -2629,14 +2688,14 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
                 Path(args.out),
                 sequence=args.sequence,
                 tree_size=args.tree_size,
-                public_key_pem=Path(args.registry_public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.registry_public_key),
             )
             status = "written"
             label, destination = "LUREREVOKE INCLUSION PROOF CREATED", args.out
         elif args.command == "registry-verify-inclusion":
             result = verify_revocation_inclusion_proof(
                 Path(args.proof),
-                public_key_pem=Path(args.registry_public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.registry_public_key),
             )
             status = "verified"
             label, destination = "LUREREVOKE INCLUSION PROOF VERIFIED", args.proof
@@ -2646,14 +2705,14 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
                 Path(args.out),
                 first_tree_size=args.first_tree_size,
                 second_tree_size=args.second_tree_size,
-                public_key_pem=Path(args.registry_public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.registry_public_key),
             )
             status = "written"
             label, destination = "LUREREVOKE CONSISTENCY PROOF CREATED", args.out
         elif args.command == "registry-verify-consistency":
             result = verify_revocation_consistency_proof(
                 Path(args.proof),
-                public_key_pem=Path(args.registry_public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.registry_public_key),
             )
             status = "verified"
             label, destination = "LUREREVOKE CONSISTENCY PROOF VERIFIED", args.proof
@@ -2665,14 +2724,14 @@ def _revocation_evidence(argv: Sequence[str]) -> int:
                 Path(args.second_statement),
                 Path(args.second_dsse),
                 Path(args.out),
-                public_key_pem=Path(args.registry_public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.registry_public_key),
             )
             status = result["summary"]["status"]
             label, destination = "LUREREVOKE TREE HEADS COMPARED", args.out
         elif args.command == "registry-verify-head-comparison":
             result = verify_revocation_head_comparison(
                 Path(args.comparison),
-                public_key_pem=Path(args.registry_public_key).read_bytes(),
+                public_key_pem=_read_public_key(args.registry_public_key),
             )
             status = result["summary"]["status"]
             label, destination = "LUREREVOKE TREE HEAD COMPARISON VERIFIED", args.comparison
@@ -2845,7 +2904,7 @@ def _identity_evidence(argv: Sequence[str]) -> int:
         )
 
         public_key = (
-            Path(args.public_key).read_bytes() if getattr(args, "public_key", None) else None
+            _read_public_key(args.public_key) if getattr(args, "public_key", None) else None
         )
         if args.command == "verify-campaign":
             from .identity_campaign import create_identity_campaign_verification
@@ -2897,7 +2956,7 @@ def _identity_evidence(argv: Sequence[str]) -> int:
                 Path(args.bundle),
                 Path(args.out),
                 gate_id=args.gate_id,
-                bundle_public_key_pem=Path(args.bundle_public_key).read_bytes(),
+                bundle_public_key_pem=_read_public_key(args.bundle_public_key),
                 expected_bundle_key_id=args.expected_bundle_key_id,
                 maximum_allowed_convergence_ms=args.maximum_allowed_convergence_ms,
                 minimum_run_generated_at=args.minimum_run_generated_at,
@@ -2919,7 +2978,7 @@ def _identity_evidence(argv: Sequence[str]) -> int:
                 Path(args.topology_audit),
                 Path(args.otel_projection),
                 Path(args.bundle),
-                bundle_public_key_pem=Path(args.bundle_public_key).read_bytes(),
+                bundle_public_key_pem=_read_public_key(args.bundle_public_key),
                 expected_bundle_key_id=args.expected_bundle_key_id,
                 maximum_allowed_convergence_ms=args.maximum_allowed_convergence_ms,
                 minimum_run_generated_at=args.minimum_run_generated_at,
@@ -2932,7 +2991,7 @@ def _identity_evidence(argv: Sequence[str]) -> int:
             label, destination = "LUREIDENTITY DEPLOYMENT GATE VERIFIED", args.gate
         elif args.command == "create":
             signer_public = (
-                Path(args.signer_public_key).read_bytes() if args.signer_public_key else None
+                _read_public_key(args.signer_public_key) if args.signer_public_key else None
             )
             signing_key = _read_signing_key(args.signing_key)
             result = create_identity_bundle(
@@ -3169,12 +3228,13 @@ def _attest_evidence(argv: Sequence[str]) -> int:
         if args.command == "key-id":
             from .attest import public_key_sha256
 
-            print(public_key_sha256(Path(args.public_key).read_bytes()))
+            print(public_key_sha256(_read_public_key(args.public_key)))
             return 0
         if args.command == "commit-external-parameters":
             from .attest import external_parameters_sha256
+            from .permit import _read
 
-            print(external_parameters_sha256(Path(args.json_object).read_bytes()))
+            print(external_parameters_sha256(_read(Path(args.json_object))))
             return 0
         if args.command == "verify":
             from .attest import create_attest_verification
@@ -4111,6 +4171,14 @@ def _capacity(argv: Sequence[str]) -> int:
 
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "check-compatibility":
+        from .compatibility import main as compatibility_main
+
+        return compatibility_main(args[1:])
+    if args and args[0] == "regressions":
+        from .regressions import main as regressions_main
+
+        return regressions_main(args[1:])
     if args and args[0] == "calibrate":
         from .calibrate import main as calibrate_main
 

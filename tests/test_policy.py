@@ -70,6 +70,22 @@ def _write_risk_controlled_policy(path, **overrides):
     path.write_text(json.dumps(payload), encoding="utf-8")
 
 
+@pytest.mark.parametrize("reported_upper", [2**-64, 1e-10])
+def test_policy_rejects_small_confidence_tail_understatement(tmp_path, reported_upper):
+    path = tmp_path / "understated-bound.json"
+    _write_risk_controlled_policy(path)
+    payload = json.loads(path.read_text())
+    payload.update(target_fpr=1e-15, validation_records=3,
+                   validation_true_positives=1, validation_recall=1.)
+    payload["risk_control"].update(
+        confidence=1e-20, validation_negatives=2, false_positives=1,
+        empirical_fpr=.5, upper_confidence_bound=reported_upper, hypothesis_p_value=1.,
+    )
+    path.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="bound"):
+        load_policy(str(path))
+
+
 def test_service_uses_configured_policy_when_threshold_omitted(tmp_path, monkeypatch):
     path = tmp_path / "policy.json"
     _write_policy(path)

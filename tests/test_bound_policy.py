@@ -206,6 +206,41 @@ def test_calibration_invalid_controls_do_not_read_or_construct(tmp_path, monkeyp
     assert target.read_text() == "existing"
 
 
+@pytest.mark.parametrize("meta", [
+    {"evaluation_role": "development_regression", "review": "approved"},
+    {"evaluation_role": "development_regression"},
+    {"review": "pending"}, {"review": "flagged"}, {"review": "unknown"},
+    {"review": "Approved"}, {"review": ""}, {"review": False},
+    {"review": 0}, {"review": []}, {"review": {}},
+])
+def test_calibration_metadata_rejected_before_portable_model(tmp_path, monkeypatch, capsys, meta):
+    if not hasattr(producer, "validate_calibration_records"):
+        pytest.skip("paired metadata guard requires source-branch LureBench")
+    records = [Lure("a", "private-content-sentinel", 0, "human", "benign", meta=meta),
+               Lure("b", "synthetic positive", 1, "human", "phishing")]
+    source, target = tmp_path / "private-records.jsonl", tmp_path / "policy.json"
+    save_jsonl(records, source)
+    target.write_text("previous approved evidence")
+    monkeypatch.setattr(calibrate, "PortableTfidfDetector",
+                        lambda *a, **k: pytest.fail("constructed"))
+    assert main(["calibrate", "-d", str(source), "-o", str(target)]) == 2
+    assert target.read_text() == "previous approved evidence"
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "! calibration inputs rejected (ValueError)\n"
+
+
+def test_old_producer_cannot_silently_skip_metadata_admission(tmp_path, monkeypatch, capsys):
+    monkeypatch.delattr(producer, "validate_calibration_records", raising=False)
+    monkeypatch.setattr(calibrate, "load_jsonl", lambda *a: pytest.fail("dataset read"))
+    monkeypatch.setattr(calibrate, "PortableTfidfDetector",
+                        lambda *a, **k: pytest.fail("constructed"))
+    target = tmp_path / "policy.json"
+    assert main(["calibrate", "-d", "unused", "-o", str(target)]) == 2
+    assert not target.exists()
+    assert capsys.readouterr().err == "! bound calibration requires a compatible LureBench build\n"
+
+
 def test_binding_mismatch_blocks_proof_creation(tmp_path, monkeypatch):
     from lurescope.proof import create_email_proof
 

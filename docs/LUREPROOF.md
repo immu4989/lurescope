@@ -100,6 +100,15 @@ security boundary. The verifier rejects malformed envelopes, unknown fields,
 wrong keys, altered payloads, contradictory flags, invalid counters, and missing
 required attacks.
 
+Verification also checks the stored risk tier against the assessment's own
+claims: scores at/above threshold and `executable_attachment` require `high`;
+any other context cue or a score at/above `0.6 * threshold` requires at least
+`review`. This mirrors existing triage lower bounds, not a newly calibrated risk
+guarantee. Higher tiers remain permitted. A valid signature over contradictory
+claims yields `authenticated: true` but `valid: false`; authentication is not
+semantic acceptance. Checks neither rescore the email nor establish that the
+recorded detector ran. The six inbox export formats enforce the same lower bound.
+
 An `issuer` label is meaningful only after signature authentication. A verifier-
 supplied `nonce` can bind a proof to a challenge and reduce replay risk; the
 relying party must still compare it to the nonce it issued. The timestamp is a
@@ -141,6 +150,15 @@ detectors. It never incurs provider charges or records a nondeterministic LLM ru
 as reproducible evidence.
 
 ## Schemas and API
+
+The browser evidence viewer is an **unverified claim view**, not this verifier.
+It labels risk as reported, uses a neutral status, and applies only bounded
+score/risk/label/flag/count consistency checks before display. It does not check
+the complete schema, per-attack outcomes, source bytes or signatures. A displayed
+signature is not authenticated. Run `lurescope verify` and supply a separately
+trusted key with `--require-signature` when authentication is required. Neither
+browser display nor schema/signature acceptance establishes model execution,
+calibrated probabilities, sender identity or deployment suitability.
 
 - [`lureproof.schema.json`](../spec/lureproof.schema.json): strict in-toto Statement
 - [`lureproof-dsse.schema.json`](../spec/lureproof-dsse.schema.json): DSSE envelope

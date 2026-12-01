@@ -243,14 +243,21 @@
       ? "pass" : ["fail", "breach"].includes(normalized) ? "fail" : "warn";
   }
 
+  function reportedGateStatus(summary, verdict) {
+    const label = ["pass", "fail", "insufficient_evidence"].includes(verdict)
+      ? verdict.replaceAll("_", " ") : "unknown gate result";
+    summary.status = `Reported ${label} · unverified`;
+    summary.tone = "neutral";
+  }
+
   function receiptSummary(statement, meta) {
     const predicate = object(statement.predicate, "receipt predicate");
     const cohort = object(predicate.cohort, "receipt cohort");
     const outcome = object(predicate.outcome, "receipt outcome");
     const metrics = object(outcome.metrics, "receipt metrics");
     const gate = object(outcome.pilot_gate, "receipt Pilot Gate");
-    const summary = base("LureEval receipt", "Private operational evaluation", "One aggregate-only, protocol-bound detector evaluation cohort.", meta);
-    gateStatus(summary, gate.verdict);
+    const summary = base("LureEval receipt", "Reported operational evaluation", "Claims from one supplied evaluation receipt; not independently verified in this browser.", meta);
+    reportedGateStatus(summary, gate.verdict);
     summary.metrics = [
       {label: "Processed", value: count(cohort.processed_count)},
       {label: "Evaluated", value: count(cohort.evaluated_count)},
@@ -267,7 +274,8 @@
     ].filter(Boolean);
     summary.privacy = predicate.privacy && Array.isArray(predicate.privacy.excluded_fields)
       ? predicate.privacy.excluded_fields : [];
-    summary.warnings = Array.isArray(predicate.limitations) ? predicate.limitations : [];
+    summary.warnings = ["The browser does not recompute receipt metrics, gate decisions or cohort bindings. Run lurebench verify-receipt; use a trusted public key and --require-signature for issuer authentication.",
+      ...(Array.isArray(predicate.limitations) ? predicate.limitations : [])];
     return summary;
   }
 
@@ -275,12 +283,12 @@
     const predicate = object(statement.predicate, "aggregate predicate");
     const pooled = object(predicate.pooled, "pooled evidence");
     const metrics = object(pooled.metrics, "pooled metrics");
-    const summary = base("LureEval aggregate", "Compatible multi-site evidence", "Pooled counts recomputed from compatible private evaluation receipts.", meta);
-    summary.status = predicate.source_authentication_required && predicate.authenticated_source_count !== predicate.source_receipt_count ? "Authentication incomplete" : "Compatible pool";
-    summary.tone = summary.status === "Compatible pool" ? "pass" : "warn";
+    const summary = base("LureEval aggregate", "Reported multi-site evidence", "Supplied pooled claims; source compatibility and authentication are not checked by this browser.", meta);
+    summary.status = "Pool claim · unverified";
+    summary.tone = "neutral";
     summary.metrics = [
       {label: "Receipts", value: count(predicate.source_receipt_count)},
-      {label: "Authenticated", value: `${count(predicate.authenticated_source_count)} / ${count(predicate.source_receipt_count)}`},
+      {label: "Claimed authenticated", value: `${count(predicate.authenticated_source_count)} / ${count(predicate.source_receipt_count)}`},
       {label: "Processed", value: count(pooled.processed_count)},
       {label: "Recall", value: ratio(metrics.recall_estimate), note: `lower ${ratio(metrics.recall_lower_bound)}`},
       {label: "False-positive rate", value: ratio(metrics.false_positive_rate_estimate), note: `upper ${ratio(metrics.false_positive_rate_upper_bound)}`},
@@ -289,15 +297,16 @@
     summary.bindings = Array.isArray(statement.subject)
       ? statement.subject.map((item, index) => binding(`Receipt ${index + 1}`, item && item.digest && item.digest.sha256)).filter(Boolean)
       : [];
-    summary.warnings = Array.isArray(predicate.limitations) ? predicate.limitations : [];
+    summary.warnings = ["The browser does not recompute pooled metrics or verify source signatures. Run lurebench verify-receipt for aggregate semantics and signature checks; reproduce with aggregate-receipts and independently trusted source keys to check source claims.",
+      ...(Array.isArray(predicate.limitations) ? predicate.limitations : [])];
     summary.privacy = ["messages remain at source", "counts only", "small-cell suppression"];
     return summary;
   }
 
   function pilotGateSummary(value, meta) {
     const metrics = object(value.metrics, "Pilot Gate metrics");
-    const summary = base("Pilot Gate", "Pre-registered deployment decision", "Exact one-sided evidence checks against a registered acceptance plan.", meta);
-    gateStatus(summary, value.verdict);
+    const summary = base("Pilot Gate", "Reported pilot decision", "Supplied gate claims; the browser has not reconstructed the plan, manifest or labels.", meta);
+    reportedGateStatus(summary, value.verdict);
     summary.metrics = [
       {label: "Processed", value: count(metrics.processed_count)},
       {label: "Label coverage", value: ratio(metrics.label_coverage)},
@@ -312,7 +321,8 @@
       binding("Labels", value.run_binding && value.run_binding.labels_sha256),
     ].filter(Boolean);
     summary.privacy = ["aggregate only", "no case identifiers", "no message content"];
-    summary.warnings = Array.isArray(value.limitations) ? value.limitations : [];
+    summary.warnings = ["The browser does not recompute this gate or prove preregistration. Use lurescope shadow verify-gate with the source bundle and independently retained --plan. Verification is read-only and is not authorization to deploy.",
+      ...(Array.isArray(value.limitations) ? value.limitations : [])];
     return summary;
   }
 
@@ -2155,15 +2165,42 @@
     return summary;
   }
 
+  // Display admission only: not a complete LureProof schema or outcome verifier.
+  function checkEmailDisplayClaims(assessment, resilience) {
+    const fail = () => { throw new Error("Invalid LureProof display claims"); };
+    const probability = p => typeof p === "number" && Number.isFinite(p) && p >= 0 && p <= 1;
+    const integer = n => Number.isSafeInteger(n) && n >= 0 && n <= 4;
+    const ranks = ["low", "review", "high"];
+    const codes = assessment.evidence_codes;
+    if (!probability(assessment.fraud_probability) || !probability(assessment.threshold) ||
+        !ranks.includes(assessment.risk_tier) || !Array.isArray(codes) || codes.length > 32) fail();
+    for (const code of codes) {
+      if (typeof code !== "string" || !code.length || [...code].length > 100) fail();
+    }
+    if (new Set(codes).size !== codes.length) fail();
+    const flagged = assessment.fraud_probability >= assessment.threshold;
+    const minimum = flagged || codes.includes("executable_attachment") ? 2
+      : codes.length || assessment.fraud_probability >= assessment.threshold * .6 ? 1 : 0;
+    if (ranks.indexOf(assessment.risk_tier) < minimum ||
+        assessment.label !== (flagged ? "fraud" : "benign") ||
+        !resilience || typeof resilience !== "object" || Array.isArray(resilience) ||
+        resilience.clean_flagged !== flagged || resilience.attack_count !== 4 ||
+        resilience.eligible_attack_count !== (flagged ? 4 : 0) ||
+        !integer(resilience.evasion_count) || !integer(resilience.defense_recovery_count) ||
+        resilience.evasion_count > resilience.eligible_attack_count ||
+        resilience.defense_recovery_count > resilience.evasion_count) fail();
+  }
+
   function statementSummary(statement, meta) {
     if (statement.predicateType === RECEIPT) return receiptSummary(statement, meta);
     if (statement.predicateType === AGGREGATE) return aggregateSummary(statement, meta);
     if (statement.predicateType === LUREPROOF) {
       const predicate = object(statement.predicate, "LureProof predicate");
       const assessment = object(predicate.assessment, "LureProof assessment");
-      const summary = base("LureProof", "Per-message resilience evidence", "Privacy-minimized detector and adversarial-resilience statement.", meta);
-      summary.status = String(assessment.risk_tier || assessment.label || "inspected");
-      summary.tone = assessment.risk_tier === "low" ? "pass" : assessment.risk_tier === "high" ? "fail" : "warn";
+      checkEmailDisplayClaims(assessment, predicate.resilience);
+      const summary = base("LureProof", "Reported per-message assessment", "Supplied detector and resilience claims; not independently verified in this browser.", meta);
+      summary.status = `Reported ${assessment.risk_tier} risk · unverified`;
+      summary.tone = "neutral";
       summary.metrics = [
         {label: "Fraud probability", value: ratio(assessment.fraud_probability)},
         {label: "Threshold", value: ratio(assessment.threshold)},
@@ -2173,7 +2210,11 @@
       ];
       summary.bindings = Array.isArray(statement.subject) ? statement.subject.map(item => binding("Subject", item && item.digest && item.digest.sha256)).filter(Boolean) : [];
       summary.privacy = predicate.privacy ? Object.keys(predicate.privacy).filter(key => Boolean(predicate.privacy[key])) : [];
-      summary.warnings = Array.isArray(predicate.limitations) ? predicate.limitations : [];
+      summary.warnings = [
+        "Use lurescope verify with a separately trusted public key when authentication is required. This browser checks only displayed score, risk, flag and count consistency, not the complete proof schema, outcomes, source bytes or signatures.",
+        "The browser does not rescore the email, prove detector execution or establish calibrated probabilities, sender identity, incident confirmation or deployment safety. Higher risk tiers remain permitted; the review band is an existing heuristic.",
+        ...(Array.isArray(predicate.limitations) ? predicate.limitations : []),
+      ];
       return summary;
     }
     if (statement.predicateType === COMBINED) {
@@ -2425,6 +2466,47 @@
     throw new Error("Unsupported in-toto evidence predicate");
   }
 
+  function predictionImportSummary(value, meta) {
+    const fail = () => { throw new Error("Invalid external prediction import"); };
+    const keys = (o, expected) => o && typeof o === "object" && !Array.isArray(o) &&
+      JSON.stringify(Object.keys(o).sort()) === JSON.stringify(expected.slice().sort());
+    const bounded = s => typeof s === "string" && s.trim().length > 0 && Array.from(s).length <= 256 &&
+      !/[\u0000-\u001f\u007f]/u.test(s) && !Array.from(s).some(c => c.codePointAt(0) >= 0xd800 && c.codePointAt(0) <= 0xdfff);
+    const integer = n => Number.isSafeInteger(n) && n >= 0 && n <= 10000;
+    const c = value.counts;
+    if (!keys(value, ["schema", "task", "detector", "sources", "cache", "counts", "limitations"]) ||
+        value.schema !== "lurebench-prediction-import-v1" || !["fraud", "provenance"].includes(value.task) ||
+        !keys(value.detector, ["name", "context", "namespace"]) ||
+        !bounded(value.detector.name) || !bounded(value.detector.context) || !digest(value.detector.namespace) ||
+        !keys(value.sources, ["dataset_sha256", "predictions_sha256"]) ||
+        !Object.values(value.sources).every(digest) || !keys(value.cache, ["file", "sha256"]) ||
+        value.cache.file !== "scores.json" || !digest(value.cache.sha256) ||
+        !keys(c, ["records", "unique_texts", "scored_records", "abstained_records"]) ||
+        !Object.values(c).every(integer) || c.records < 1 || c.unique_texts < 1 || c.unique_texts > c.records ||
+        c.scored_records + c.abstained_records !== c.records ||
+        !Array.isArray(value.limitations) || value.limitations.length > 32 || !value.limitations.every(bounded)) fail();
+    const summary = base("External prediction import", "Bring your own detector results",
+      "A local import receipt, not authentication or evidence of detector quality.", meta);
+    summary.status = "Import claim · unverified";
+    summary.metrics = [
+      {label: "Detector (self-reported)", value: value.detector.name},
+      {label: "Positive class", value: value.task === "fraud" ? "Fraud" : "AI-authored"},
+      {label: "Records", value: count(c.records)},
+      {label: "Scored / abstained", value: `${count(c.scored_records)} / ${count(c.abstained_records)}`},
+      {label: "Unique text cache entries", value: count(c.unique_texts), note: "Shared text is not an independent trial"},
+    ];
+    summary.bindings = [binding("Dataset bytes", value.sources.dataset_sha256),
+      binding("External prediction bytes", value.sources.predictions_sha256),
+      binding("Replay cache bytes", value.cache.sha256), binding("Replay namespace", value.detector.namespace)];
+    summary.privacy = ["This view uploads no files. IDs and message bodies are absent from this receipt; hashes and detector names are not anonymization."];
+    summary.warnings = [
+      "The browser checks shape and count consistency, not source files or hashes. Run lurebench verify-predictions with the original dataset, predictions and import directory.",
+      "Detector identity, score semantics and experiment context are self-reported. Import does not prove score correctness, calibrated probabilities or deployment safety.",
+      "Pending or failed external calls must not be relabeled as abstentions. Replayed scores are not fresh model trials.",
+    ];
+    return summary;
+  }
+
   function panelSummary(value, meta) {
     const fail = () => { throw new Error("Invalid planned comparison panel"); };
     const integer = n => Number.isSafeInteger(n) && n >= 0 && n <= 50_000;
@@ -2607,7 +2689,8 @@
     const meta = unwrap(value);
     const statement = meta.statement;
     let summary;
-    if (statement.analysis === "planned_baseline_detector_comparisons") summary = panelSummary(statement, meta);
+    if (statement.schema === "lurebench-prediction-import-v1") summary = predictionImportSummary(statement, meta);
+    else if (statement.analysis === "planned_baseline_detector_comparisons") summary = panelSummary(statement, meta);
     else if (statement.analysis === "detector_cluster_uncertainty") summary = uncertaintySummary(statement, meta);
     else if (statement.predicateType) summary = statementSummary(statement, meta);
     else if (statement.schema === PILOT_GATE) summary = pilotGateSummary(statement, meta);

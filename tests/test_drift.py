@@ -201,6 +201,12 @@ def test_drift_package_is_private_reconciled_signed_and_chainable(tmp_path, monk
         require_source_signatures=True,
     )
     drift = result["drift"]
+    from lurescope.drift import validate_scuba_drift
+
+    for version in (True, 1.0):
+        malformed = {**drift, "schema_version": version}
+        with pytest.raises(ValueError, match="schema version must be an integer"):
+            validate_scuba_drift(malformed, {}, {})
     assert drift["summary"]["changed_control_count"] == 4
     assert drift["summary"]["transitions"] == {
         "added": 0,

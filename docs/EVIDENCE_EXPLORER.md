@@ -1,5 +1,30 @@
 # Browser Evidence Explorer
 
+Unreleased [LureProof risk views](LUREPROOF.md) now also label risk as
+**reported/unverified**, with neutral styling. They reject contradictory
+displayed score/context/risk/label/flag/count claims, but do not validate the
+complete proof, reconstruct attack outcomes, inspect the source email or check
+signatures. Run `lurescope verify` and require a separately trusted public key
+when issuer authentication is needed. The view's checks do not establish model
+execution, calibrated probabilities or permission to deploy. See the
+[local verification record](VERIFICATION_2026_11_30.md); hosted availability
+is not implied by these source-branch changes.
+
+Unreleased LureEval receipt, aggregate and Pilot Gate views label results as
+**reported/unverified claims**, with neutral status rather than a green pass.
+They do not reconstruct source populations, recompute confidence bounds, verify
+source signatures, or prove that an aggregate contains compatible sites. The
+authenticated-source count is explicitly a claim. Use `lurebench verify-receipt`
+with independently trusted keys and reconstruct aggregates from their sources;
+use `lurescope shadow verify-gate BUNDLE --plan RETAINED_PLAN` for read-only gate
+reproduction. Browser parsing and displayed file hashes are not verification.
+
+Unreleased [external-prediction import support](EXTERNAL_PREDICTIONS.md) displays
+LureBench's intake counts and exact-byte bindings. The view rejects malformed
+display fields and inconsistent totals but does not rehash original inputs or
+authenticate the external detector. Run `lurebench verify-predictions` before
+using those caches in an analysis; a receipt is not performance evidence.
+
 Unreleased detector-uncertainty support displays LureBench's whole-lineage
 percentile intervals, original decision counts through recomputed point metrics,
 answer coverage, group sizes, and defined-draw accounting. A single group shows

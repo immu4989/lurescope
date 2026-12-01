@@ -16,10 +16,21 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-from .assurance import create_assurance_plan, export_assurance_results, load_assurance_plan
+from lurebench.receipts import PREDICATE_TYPE, load_verified_artifact
+
+from .assurance import (
+    _SEMVER,
+    _assessment_results,
+    _canonical_json,
+    create_assurance_plan,
+    export_assurance_results,
+    load_assurance_plan,
+)
 from .integrations import export_inbox_manifest, load_inbox_manifest, render_export
-from .lureeval import create_lureeval_receipt, verify_lureeval_receipt
-from .pilot import detector_artifact_sha256, load_pilot_gate, write_pilot_gate
+from .json_limits import strict_json_loads
+from .local_io import read_regular_file
+from .lureeval import build_lureeval_statement, create_lureeval_receipt
+from .pilot import _parse_timestamp, detector_artifact_sha256, load_pilot_gate, write_pilot_gate
 from .proof import verify_proof
 from .shadow import (
     append_analyst_label,
@@ -156,33 +167,15 @@ def _write_new(path: Path, payload: bytes) -> None:
 
 
 def _read_regular(path: Path, maximum: int = MAX_ARTIFACT_BYTES) -> bytes:
-    path = Path(path)
-    if path.is_symlink() or not path.is_file():
-        raise ValueError(f"operational pilot artifact must be a regular file: {path.name}")
-    if path.stat().st_size > maximum:
-        raise ValueError(f"operational pilot artifact exceeds its size limit: {path.name}")
-    return path.read_bytes()
+    return read_regular_file(
+        path, maximum=maximum, label="operational pilot artifact", allow_empty=True,
+    )
 
 
 def _strict_json(payload: bytes, label: str) -> Any:
-    def no_duplicates(pairs: List[tuple[str, Any]]) -> Dict[str, Any]:
-        result: Dict[str, Any] = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f"{label} contains a duplicate JSON key: {key}")
-            result[key] = value
-        return result
-
-    def reject_constant(value: str) -> None:
-        raise ValueError(f"{label} contains a non-standard JSON constant: {value}")
-
     try:
-        return json.loads(
-            payload.decode("utf-8"),
-            object_pairs_hook=no_duplicates,
-            parse_constant=reject_constant,
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return strict_json_loads(payload)
+    except ValueError as exc:
         raise ValueError(f"{label} is not strict UTF-8 JSON") from exc
 
 
@@ -199,8 +192,8 @@ def _validate_strict_serialization(path: Path, payload: bytes) -> None:
                 raise ValueError("lureeval.dsse.json payload is malformed") from exc
             _strict_json(statement, "lureeval.dsse.json decoded payload")
     elif path.suffix == ".jsonl":
-        for line_number, line in enumerate(payload.splitlines(), start=1):
-            if line.strip():
+        for line_number, line in enumerate(payload.split(b"\n"), start=1):
+            if line.strip(b" \t\r"):
                 _strict_json(line, f"{path.name} line {line_number}")
 
 
@@ -267,13 +260,16 @@ def _validate_receipt(receipt: Any) -> Dict[str, Any]:
         raise ValueError("operational pilot receipt violates the v1 allowlist")
     if (
         receipt.get("schema") != RECEIPT_SCHEMA
+        or type(receipt.get("schema_version")) is not int
         or receipt.get("schema_version") != 1
         or receipt.get("status") != "verified"
     ):
         raise ValueError("operational pilot receipt identity or status is unsupported")
+    if not isinstance(receipt["generated_at"], str):
+        raise ValueError("operational pilot receipt generated_at is invalid")
     try:
         generated = datetime.fromisoformat(
-            str(receipt["generated_at"]).replace("Z", "+00:00")
+            receipt["generated_at"].replace("Z", "+00:00")
         )
     except ValueError as exc:
         raise ValueError("operational pilot receipt generated_at is invalid") from exc
@@ -292,6 +288,10 @@ def _validate_receipt(receipt: Any) -> Dict[str, Any]:
     workflow = receipt.get("workflow")
     if not isinstance(workflow, dict) or set(workflow) != expected_workflow:
         raise ValueError("operational pilot workflow violates the v1 allowlist")
+    if any(type(workflow[key]) is not int for key in (
+        "candidate_count", "unique_count", "duplicate_count",
+    )):
+        raise ValueError("operational pilot workflow counts must be integers")
     if (
         not isinstance(workflow["fixture_set_sha256"], str)
         or not _SHA256.fullmatch(workflow["fixture_set_sha256"])
@@ -307,16 +307,16 @@ def _validate_receipt(receipt: Any) -> Dict[str, Any]:
         or workflow["pilot_gate_verdict"] != "pass"
     ):
         raise ValueError("operational pilot workflow values are unsupported")
-    if receipt.get("privacy") != {
+    if _canonical_json(receipt.get("privacy")) != _canonical_json({
         "synthetic_only": True,
         "private_bundle": True,
         "contains_message_content": False,
         "contains_opaque_case_identifiers": True,
         "network_required": False,
         "private_key_persisted": False,
-    }:
+    }):
         raise ValueError("operational pilot privacy boundary is invalid")
-    if receipt.get("verification") != {
+    if _canonical_json(receipt.get("verification")) != _canonical_json({
         "fixture_integrity": True,
         "pilot_gate_passed": True,
         "lureeval_signature_authenticated": True,
@@ -324,7 +324,7 @@ def _validate_receipt(receipt: Any) -> Dict[str, Any]:
         "siem_exports_generated": True,
         "private_permissions": True,
         "private_key_not_persisted": True,
-    }:
+    }):
         raise ValueError("operational pilot verification claims are invalid")
     artifacts = receipt.get("artifacts")
     if not isinstance(artifacts, list) or len(artifacts) != len(ARTIFACT_ROLES):
@@ -354,7 +354,8 @@ def _validate_receipt(receipt: Any) -> Dict[str, Any]:
     return receipt
 
 
-def _verify_oscal(bundle: Path) -> None:
+def _verify_oscal(bundle: Path, gate: Dict[str, Any]) -> None:
+    captured = {}
     with tempfile.TemporaryDirectory(prefix="lurescope-verify-assurance-") as temporary:
         plan = Path(temporary)
         plan.chmod(0o700)
@@ -364,8 +365,13 @@ def _verify_oscal(bundle: Path) -> None:
             "oscal-assessment-plan.json",
         ):
             destination = plan / name
-            _write_new(destination, _read_regular(bundle / name))
-        load_assurance_plan(plan)
+            captured[name] = _read_regular(bundle / name)
+            _write_new(destination, captured[name])
+        loaded = load_assurance_plan(plan)
+
+    profile = loaded["profile"]
+    if gate["plan_binding"]["sha256"] != profile["artifacts"]["pilot_plan"]["sha256"]:
+        raise ValueError("operational OSCAL profile does not bind the evaluated plan")
 
     results = _strict_json(
         _read_regular(bundle / "oscal-assessment-results.json"),
@@ -373,22 +379,44 @@ def _verify_oscal(bundle: Path) -> None:
     )
     try:
         metadata = results["assessment-results"]["metadata"]
-        properties = {item["name"]: item["value"] for item in metadata["props"]}
+        versions = [item["value"] for item in metadata["props"]
+                    if item["name"] == "lurescope-version"]
     except (KeyError, TypeError) as exc:
         raise ValueError("OSCAL Assessment Results metadata is malformed") from exc
-    expected = {
-        "pilot-gate-sha256": _sha256(_read_regular(bundle / "pilot-gate.json")),
-        "assurance-profile-sha256": _sha256(
-            _read_regular(bundle / "assurance-profile.json")
-        ),
-    }
-    if any(properties.get(key) != value for key, value in expected.items()):
-        raise ValueError("OSCAL Assessment Results does not bind the current evidence")
-    result_sets = results.get("assessment-results", {}).get("results", [])
-    if not isinstance(result_sets, list) or len(result_sets) != 1:
-        raise ValueError("OSCAL Assessment Results must contain exactly one result set")
-    if "findings" in result_sets[0]:
-        raise ValueError("operational pilot OSCAL output cannot assert findings")
+    if len(versions) != 1 or not isinstance(versions[0], str) or not _SEMVER.fullmatch(versions[0]):
+        raise ValueError("operational OSCAL producer version is malformed")
+    expected = _assessment_results(gate, profile, _sha256(captured["assurance-profile.json"]))
+    # A historical version string is self-reported provenance, not executable
+    # attestation. Preserve it while reconstructing every substantive field.
+    for prop in expected["assessment-results"]["metadata"]["props"]:
+        if prop["name"] == "lurescope-version":
+            prop["value"] = versions[0]
+    if _canonical_json(results) != _canonical_json(expected):
+        raise ValueError("OSCAL Assessment Results does not reconstruct from current evidence")
+
+
+def _verify_lureeval(bundle: Path) -> Dict[str, Any]:
+    verified = load_verified_artifact(
+        bundle / "lureeval.dsse.json",
+        public_key_pem=_read_regular(bundle / "lureeval-public.pem"),
+        require_signature=True,
+    )
+    if not verified.authenticated:
+        raise ValueError("operational LureEval receipt did not authenticate")
+    if verified.statement["predicateType"] != PREDICATE_TYPE:
+        raise ValueError("operational pilot requires a single-cohort LureEval receipt")
+    predicate = verified.statement["predicate"]
+    expected = build_lureeval_statement(
+        bundle, sampling="complete_population", minimum_slice_count=20,
+        issuer="lurescope-synthetic-operational-pilot", refresh_gate=False,
+        receipt_id=predicate["receipt_id"], generated_at=predicate["generated_at"],
+    )
+    # The signature authenticates relative to the supplied bundle key, not an
+    # independently trusted organization. Version and time remain declarations.
+    expected["predicate"]["producer"]["version"] = predicate["producer"]["version"]
+    if _canonical_json(verified.statement) != _canonical_json(expected):
+        raise ValueError("signed LureEval receipt does not reconstruct from current evidence")
+    return verified.statement
 
 
 def _verify_exports(bundle: Path, entries: List[Dict[str, Any]]) -> None:
@@ -456,6 +484,10 @@ def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
         raise ValueError("operational pilot bundle contains missing or unexpected files")
 
     run = load_shadow_run(bundle)
+    run_at = _parse_timestamp(run["generated_at"], "run generated_at")
+    receipt_at = _parse_timestamp(receipt["generated_at"], "operational receipt generated_at")
+    if receipt_at < run_at:
+        raise ValueError("operational receipt cannot predate its run")
     if (
         run["candidate_count"] != 6
         or run["unique_count"] != 5
@@ -465,22 +497,24 @@ def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
     saved_report = _strict_json(
         _read_regular(bundle / "shadow-report.json"), "shadow-report.json"
     )
+    if not isinstance(saved_report, dict):
+        raise ValueError("shadow-report.json must contain a JSON object")
+    report_at = _parse_timestamp(saved_report.get("generated_at"), "shadow report generated_at")
+    if report_at < run_at or report_at > receipt_at:
+        raise ValueError("shadow report generation time is inconsistent with the run and receipt")
     recomputed_report = build_shadow_report(bundle)
     recomputed_report["generated_at"] = saved_report.get("generated_at")
-    if saved_report != recomputed_report:
+    if _canonical_json(saved_report) != _canonical_json(recomputed_report):
         raise ValueError("shadow-report.json does not match current evidence")
     gate = load_pilot_gate(bundle)
     if gate["verdict"] != "pass" or gate["failed_checks"]:
         raise ValueError("operational pilot gate is not a complete pass")
 
-    public_pem = _read_regular(bundle / "lureeval-public.pem")
-    lureeval = verify_lureeval_receipt(
-        bundle / "lureeval.dsse.json",
-        public_key_pem=public_pem,
-        require_signature=True,
-    )
-    if not lureeval["authenticated"]:
-        raise ValueError("operational LureEval receipt did not authenticate")
+    lureeval = _verify_lureeval(bundle)
+    if any(_parse_timestamp(value, "evidence generated_at") > receipt_at for value in (
+        gate["generated_at"], lureeval["predicate"]["generated_at"],
+    )):
+        raise ValueError("operational receipt cannot predate its gate or signed evidence")
     for entry in entries:
         if entry["status"] != "processed":
             continue
@@ -496,7 +530,7 @@ def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
         if any(assessment[field] != entry["assessment"][field]
                for field in ("detector", "detector_artifact_sha256", "threshold")):
             raise ValueError("operational pilot proof control binding disagrees with manifest")
-    _verify_oscal(bundle)
+    _verify_oscal(bundle, gate)
     _verify_exports(bundle, entries)
     return receipt
 

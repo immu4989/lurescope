@@ -5,6 +5,68 @@ const explorer = require("../lurescope/static/evidence-explorer.js");
 
 const sha = character => character.repeat(64);
 
+const predictionFixture = () => structuredClone(require('./fixtures/prediction-import.json'));
+
+test('external prediction import displays counts and source bindings without authenticating them', () => {
+  const value = predictionFixture();
+  const summary = explorer.parseArtifact(JSON.stringify(value));
+  assert.equal(summary.kind, 'External prediction import');
+  assert.equal(summary.status, 'Import claim · unverified');
+  assert.equal(summary.tone, 'neutral');
+  assert.equal(summary.signature.authenticated, false);
+  assert.equal(summary.bindings.length, 4);
+  assert.ok(summary.metrics.some(m => m.label === 'Scored / abstained' && m.value === '7 / 1'));
+  assert.ok(summary.warnings.some(w => w.includes('verify-predictions')));
+  assert.ok(summary.warnings.some(w => w.includes('self-reported')));
+  value.task = 'provenance';
+  assert.ok(explorer.summarizeArtifact(value).metrics.some(m => m.value === 'AI-authored'));
+});
+
+test('external prediction import rejects ambiguous shapes and impossible counts', () => {
+  for (const mutate of [
+    r => r.task = 'correctness',
+    r => r.extra = 'private message',
+    r => r.counts.records = true,
+    r => r.counts.records = 0,
+    r => r.counts.records = 10001,
+    r => r.counts.scored_records = '7',
+    r => r.counts.abstained_records = 2,
+    r => r.counts.unique_texts = 9,
+    r => r.counts.unique_texts = 0,
+    r => r.counts.abstained_records = -1,
+    r => r.counts.extra = 0,
+    r => r.sources.dataset_sha256 = 'bad',
+    r => r.sources.predictions_sha256 = null,
+    r => r.sources.path = '/private',
+    r => r.cache.file = '../secret',
+    r => r.cache.sha256 = 'a'.repeat(63),
+    r => r.detector.namespace = 'A'.repeat(64),
+    r => r.detector.name = '',
+    r => r.detector.name = '\nprivate',
+    r => r.detector.name = '\ud800',
+    r => r.detector.context = 'x'.repeat(257),
+    r => r.detector.key = 'secret',
+    r => r.limitations = 'none',
+    r => r.limitations = [null],
+    r => r.limitations = Array(33).fill('unreviewed'),
+    r => delete r.cache,
+  ]) {
+    const value = predictionFixture();
+    mutate(value);
+    assert.throws(() => explorer.summarizeArtifact(value), /Invalid external prediction import/);
+  }
+});
+
+test('all-abstained imports remain an import claim rather than performance evidence', () => {
+  const value = predictionFixture();
+  value.counts.scored_records = 0;
+  value.counts.abstained_records = 8;
+  const summary = explorer.summarizeArtifact(value);
+  assert.ok(summary.metrics.some(m => m.label === 'Scored / abstained' && m.value === '0 / 8'));
+  assert.equal(summary.tone, 'neutral');
+  assert.ok(summary.warnings.some(w => w.includes('not fresh model trials')));
+});
+
 const uncertaintyFixture = () => structuredClone(require('./fixtures/cluster-uncertainty.json'));
 
 test('producer uncertainty shows grouped and conditional intervals without a pass claim', () => {
@@ -218,6 +280,85 @@ test("sequence evidence displays bounded operation coverage", () => {
   assert.ok(summary.metrics.some(metric => metric.label === "Ordered pairs" && metric.value === "25 / 25"));
   assert.ok(summary.warnings.some(warning => warning.includes("isolated")));
 });
+const emailProofClaim = () => ({
+  _type: "https://in-toto.io/Statement/v1",
+  predicateType: "https://github.com/immu4989/lurescope/spec/lureproof/v0.2",
+  subject: [],
+  predicate: {
+    assessment: {fraud_probability: .1, threshold: .5, label: "benign",
+      risk_tier: "low", evidence_codes: []},
+    resilience: {clean_flagged: false, attack_count: 4, eligible_attack_count: 0,
+      evasion_count: 0, defense_recovery_count: 0},
+    limitations: [],
+  },
+});
+
+test("email proof risk claims are visibly unverified, including inside DSSE", () => {
+  for (const risk of ["low", "review", "high"]) {
+    const statement = emailProofClaim();
+    statement.predicate.assessment.risk_tier = risk;
+    for (const artifact of [statement, {
+      payloadType: "application/vnd.in-toto+json",
+      payload: Buffer.from(JSON.stringify(statement)).toString("base64"),
+      signatures: [{keyid: "untrusted", sig: "not-a-signature"}],
+    }]) {
+      const summary = explorer.parseArtifact(JSON.stringify(artifact));
+      assert.equal(summary.status, `Reported ${risk} risk · unverified`);
+      assert.equal(summary.tone, "neutral");
+      assert.equal(summary.signature.authenticated, false);
+      assert.ok(summary.warnings.some(w => w.includes("lurescope verify")));
+      assert.ok(summary.warnings.some(w => w.includes("does not rescore")));
+    }
+  }
+});
+
+test("email proof display rejects downgraded context, scores and inconsistent counters", () => {
+  for (const mutate of [
+    s => s.predicate.assessment.evidence_codes = ["authentication_results_uninterpreted"],
+    s => s.predicate.assessment.evidence_codes = ["future_cue"],
+    s => s.predicate.assessment.fraud_probability = .3,
+    s => s.predicate.assessment.label = "fraud",
+    s => s.predicate.resilience.clean_flagged = true,
+    s => s.predicate.resilience.attack_count = 3,
+    s => s.predicate.resilience.eligible_attack_count = 4,
+    s => s.predicate.resilience.evasion_count = 1,
+    s => s.predicate.resilience.defense_recovery_count = 1,
+    s => s.predicate.resilience.evasion_count = "0",
+    s => s.predicate.resilience.defense_recovery_count = false,
+    s => s.predicate.assessment.risk_tier = {low: true},
+    s => s.predicate.assessment.fraud_probability = ".1",
+    s => s.predicate.assessment.threshold = false,
+    s => s.predicate.assessment.threshold = NaN,
+    s => s.predicate.assessment.threshold = Infinity,
+    s => s.predicate.assessment.threshold = -1,
+    s => s.predicate.assessment.threshold = 2,
+    s => s.predicate.assessment.evidence_codes = ["a", "a"],
+    s => s.predicate.assessment.evidence_codes = [""],
+    s => s.predicate.assessment.evidence_codes = ["x".repeat(101)],
+    s => s.predicate.assessment.evidence_codes = Array.from({length: 33}, (_, i) => String(i)),
+    s => s.predicate.assessment.evidence_codes = [false],
+    s => delete s.predicate.assessment.evidence_codes,
+    s => delete s.predicate.resilience,
+  ]) {
+    const value = emailProofClaim();
+    mutate(value);
+    assert.throws(() => explorer.summarizeArtifact(value), /Invalid LureProof display claims/);
+  }
+});
+
+test("executable claims require high risk but still do not become authenticated", () => {
+  const value = emailProofClaim();
+  value.predicate.assessment.evidence_codes = ["executable_attachment"];
+  for (const risk of ["low", "review"]) {
+    value.predicate.assessment.risk_tier = risk;
+    assert.throws(() => explorer.summarizeArtifact(value), /Invalid LureProof display claims/);
+  }
+  value.predicate.assessment.risk_tier = "high";
+  const before = JSON.stringify(value);
+  assert.equal(explorer.summarizeArtifact(value).status, "Reported high risk · unverified");
+  assert.equal(JSON.stringify(value), before);
+});
+
 const receipt = {
   _type: "https://in-toto.io/Statement/v1",
   subject: [{name: "private-evaluation-cohort", digest: {sha256: sha("a")}}],
@@ -252,12 +393,52 @@ test("LureEval receipt reveals metrics and bindings without raw records", () => 
   const summary = explorer.summarizeArtifact(receipt);
 
   assert.equal(summary.kind, "LureEval receipt");
-  assert.equal(summary.status, "pass");
-  assert.equal(summary.tone, "pass");
+  assert.equal(summary.status, "Reported pass · unverified");
+  assert.equal(summary.tone, "neutral");
   assert.equal(summary.metrics.find(item => item.label === "Recall").value, "90.0%");
   assert.equal(summary.bindings.length, 5);
   assert.ok(summary.privacy.includes("message_content"));
   assert.match(summary.warnings[0], /unsigned/i);
+  assert.ok(summary.warnings.some(w => w.includes("verify-receipt")));
+});
+
+test("receipt claims never become browser-verified gate decisions", () => {
+  for (const verdict of ["pass", "fail", "insufficient_evidence", {pass: true}]) {
+    const value = structuredClone(receipt);
+    value.predicate.outcome.pilot_gate = {verdict, failed_checks: ["contradictory"]};
+    const summary = explorer.summarizeArtifact(value);
+    assert.equal(summary.tone, "neutral");
+    assert.match(summary.status, /unverified/);
+    assert.equal(summary.signature.authenticated, false);
+    assert.ok(summary.warnings.some(w => w.includes("does not recompute")));
+  }
+});
+
+test("aggregate source authentication is shown as a claim, not a verified compatible pool", () => {
+  const value = {
+    _type: receipt._type, subject: receipt.subject,
+    predicateType: "https://github.com/immu4989/lurebench/spec/lureeval-aggregate/v1",
+    predicate: {source_receipt_count: 2, authenticated_source_count: 2,
+      source_authentication_required: true, limitations: [],
+      pooled: {processed_count: 100, metrics: receipt.predicate.outcome.metrics,
+        routing: receipt.predicate.outcome.routing}},
+  };
+  const summary = explorer.summarizeArtifact(value);
+  assert.equal(summary.status, "Pool claim · unverified");
+  assert.equal(summary.tone, "neutral");
+  assert.equal(summary.signature.authenticated, false);
+  assert.ok(summary.metrics.some(m => m.label === "Claimed authenticated" && m.value === "2 / 2"));
+  assert.ok(summary.warnings.some(w => w.includes("source signatures")));
+});
+
+test("Pilot Gate viewer does not treat a supplied pass as recomputed acceptance", () => {
+  const summary = explorer.summarizeArtifact({
+    schema: "https://github.com/immu4989/lurescope/spec/pilot-gate/v1",
+    verdict: "pass", failed_checks: ["recall_lower_bound"], metrics: {}, limitations: [],
+  });
+  assert.equal(summary.status, "Reported pass · unverified");
+  assert.equal(summary.tone, "neutral");
+  assert.ok(summary.warnings.some(w => w.includes("shadow verify-gate")));
 });
 
 test("DSSE is decoded but never misrepresented as authenticated", () => {

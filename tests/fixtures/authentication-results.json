@@ -1,0 +1,374 @@
+{
+  "profile": "asserted-authentication-results-subset-v1",
+  "cases": [
+    {
+      "name": "no-headers",
+      "headers": [],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "declared-none",
+      "headers": [
+        "mx.example; NoNe"
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "spaced-failure",
+      "headers": [
+        "mx.example; spf = fail"
+      ],
+      "failed": [
+        "spf"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "method-version",
+      "headers": [
+        "mx.example; dkim / 1 = fail"
+      ],
+      "failed": [
+        "dkim"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "header-version",
+      "headers": [
+        "mx.example 1; dmarc=fail"
+      ],
+      "failed": [
+        "dmarc"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "nested-comments",
+      "headers": [
+        "mx.example; spf=pass (outer (spf=fail))"
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "comment-separator",
+      "headers": [
+        "mx.example; spf (method) = (result) fail"
+      ],
+      "failed": [
+        "spf"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "commented-semicolon",
+      "headers": [
+        "mx.example; spf=pass (; dmarc=fail)"
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "quoted-reason",
+      "headers": [
+        "mx.example; spf=pass reason=\"dkim=fail; spf=fail\""
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "quoted-property",
+      "headers": [
+        "mx.example; spf=pass smtp.mailfrom=\"; dmarc=fail\""
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "quoted-service",
+      "headers": [
+        "\"mx; spf=fail\"; dkim=pass"
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "quoted-local-part",
+      "headers": [
+        "mx.example; spf=fail smtp.mailfrom=\"quoted user\"@example.test"
+      ],
+      "failed": [
+        "spf"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "quoted-escape",
+      "headers": [
+        "mx.example; spf=pass reason=\"escaped \\\"; spf=fail\""
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "unicode-quoted",
+      "headers": [
+        "mx.example; spf=pass reason=\"例☃ spf=fail\""
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "unicode-property",
+      "headers": [
+        "mx.example; spf=fail smtp.mailfrom=δοκιμή@παράδειγμα.test"
+      ],
+      "failed": [
+        "spf"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "comment-escape",
+      "headers": [
+        "mx.example; spf=pass (escaped \\) spf=fail)"
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "property-spacing",
+      "headers": [
+        "mx.example; spf=fail smtp . mailfrom = a@example.test"
+      ],
+      "failed": [
+        "spf"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "folded",
+      "headers": [
+        "mx.example;\r\n\tDKIM = FAIL"
+      ],
+      "failed": [
+        "dkim"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "failure-not-cleared",
+      "headers": [
+        "mx.example; spf=fail",
+        "mx.example; spf=pass"
+      ],
+      "failed": [
+        "spf"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "separate-invalid-header",
+      "headers": [
+        "mx.example; spf=fail",
+        "malformed"
+      ],
+      "failed": [
+        "spf"
+      ],
+      "incomplete": true
+    },
+    {
+      "name": "no-cross-header-join",
+      "headers": [
+        "mx.example; spf=",
+        "fail"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "ignored-other-method",
+      "headers": [
+        "mx.example; arc=fail; iprev=fail"
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "other-results",
+      "headers": [
+        "mx.example; spf=softfail; dkim=temperror; dmarc=permerror"
+      ],
+      "failed": [],
+      "incomplete": false
+    },
+    {
+      "name": "unique-failures",
+      "headers": [
+        "mx.example; spf=fail; dkim=fail; spf=fail; dmarc=fail"
+      ],
+      "failed": [
+        "dkim",
+        "dmarc",
+        "spf"
+      ],
+      "incomplete": false
+    },
+    {
+      "name": "empty",
+      "headers": [
+        ""
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "missing-service",
+      "headers": [
+        "; spf=fail"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "missing-result",
+      "headers": [
+        "mx.example"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "trailing-semicolon",
+      "headers": [
+        "mx.example; spf=fail;"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "mixed-none",
+      "headers": [
+        "mx.example; none; spf=fail"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "header-version-two",
+      "headers": [
+        "mx.example 2; spf=fail"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "method-version-two",
+      "headers": [
+        "mx.example; spf/2=fail"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "unterminated-comment",
+      "headers": [
+        "mx.example; spf=fail ("
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "unterminated-quote",
+      "headers": [
+        "mx.example; spf=fail reason=\""
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "quoted-result",
+      "headers": [
+        "mx.example; spf=\"fail\""
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "split-method",
+      "headers": [
+        "mx.example; sp(x)f=fail"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "split-result",
+      "headers": [
+        "mx.example; spf=fa(x)il"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "duplicate-reason",
+      "headers": [
+        "mx.example; spf=fail reason=x reason=y"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "bare-newline",
+      "headers": [
+        "mx.example; spf=fail\nforged"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "control",
+      "headers": [
+        "mx.example; spf=fail\u0000"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "bad-result-tail",
+      "headers": [
+        "mx.example; spf=failx.foo"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "invalid-trailing-clause",
+      "headers": [
+        "mx.example; spf=fail; dkim pass"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "non-ascii-method-space",
+      "headers": [
+        "mx.example; spf =fail"
+      ],
+      "failed": [],
+      "incomplete": true
+    },
+    {
+      "name": "non-ascii-trailing-space",
+      "headers": [
+        "mx.example; spf=fail﻿"
+      ],
+      "failed": [],
+      "incomplete": true
+    }
+  ]
+}

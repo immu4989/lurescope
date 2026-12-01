@@ -26,7 +26,9 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from . import service
 from .inbox import INBOX_SUMMARY_SCHEMA, MAX_INBOX_MESSAGES, InboxRun, process_inbox
-from .integrations import load_inbox_manifest
+from .integrations import MAX_MANIFEST_BYTES, parse_inbox_manifest
+from .json_limits import strict_json_loads
+from .local_io import read_regular_file
 from .triage import MAX_EMAIL_BYTES
 
 SHADOW_RUN_SCHEMA = "https://github.com/immu4989/lurescope/spec/shadow-run/v1"
@@ -44,6 +46,7 @@ LABEL_REASONS = (
 )
 MAX_SHADOW_INPUT_BYTES = 64 * 1024 * 1024
 MAX_LABEL_EVENTS = 10_000
+MAX_LABEL_BYTES = 4 * 1024 * 1024
 
 _CASE_ID = re.compile(r"^case-[a-f0-9]{16}$")
 _RUN_KEYS = {
@@ -371,25 +374,37 @@ def discover_shadow_messages(
 
 
 def _load_json_object(path: Path, max_bytes: int = 2 * 1024 * 1024) -> Dict[str, Any]:
-    if path.is_symlink():
-        raise ValueError(f"refusing symbolic-link {path.name}")
-    if path.stat().st_size > max_bytes:
-        raise ValueError(f"{path.name} exceeds the {max_bytes} byte safety limit")
-    value = json.loads(path.read_text(encoding="utf-8"))
+    value = strict_json_loads(read_regular_file(
+        path, maximum=max_bytes, label="shadow evidence",
+    ))
     if not isinstance(value, dict):
         raise ValueError(f"{path.name} must contain a JSON object")
     return value
 
 
 def load_shadow_run(bundle: Path) -> Dict[str, Any]:
-    record = _load_json_object(Path(bundle) / "shadow-run.json")
+    return parse_shadow_run(read_regular_file(
+        Path(bundle) / "shadow-run.json", maximum=2 * 1024 * 1024, label="Shadow Inbox run",
+    ))
+
+
+def parse_shadow_run(payload: bytes) -> Dict[str, Any]:
+    """Validate one captured run buffer, also usable for exact-byte bindings."""
+    if len(payload) > 2 * 1024 * 1024:
+        raise ValueError("Shadow Inbox run exceeds its bounded size")
+    record = strict_json_loads(payload)
+    if not isinstance(record, dict):
+        raise ValueError("shadow-run.json must contain a JSON object")
     if set(record) != _RUN_KEYS:
         raise ValueError("shadow-run.json violates the v1 privacy allowlist")
-    if record.get("schema") != SHADOW_RUN_SCHEMA or record.get("schema_version") != 1:
+    if (record.get("schema") != SHADOW_RUN_SCHEMA
+            or type(record.get("schema_version")) is not int or record["schema_version"] != 1):
         raise ValueError("shadow-run.json is not a Shadow Inbox run v1")
+    if not isinstance(record["generated_at"], str):
+        raise ValueError("shadow-run.json has an invalid generated_at")
     try:
         generated_at = datetime.fromisoformat(
-            str(record["generated_at"]).replace("Z", "+00:00")
+            record["generated_at"].replace("Z", "+00:00")
         )
     except ValueError as exc:
         raise ValueError("shadow-run.json has an invalid generated_at") from exc
@@ -430,23 +445,52 @@ def load_shadow_run(bundle: Path) -> Dict[str, Any]:
 
 def _load_bound_manifest(bundle: Path, run: Dict[str, Any]) -> List[Dict[str, Any]]:
     manifest_path = bundle / str(run["manifest"])
-    if manifest_path.is_symlink():
-        raise ValueError("refusing symbolic-link Shadow Inbox manifest")
-    entries = load_inbox_manifest(manifest_path)
-    summary = _load_json_object(bundle / "summary.json")
+    manifest_bytes = read_regular_file(
+        manifest_path, maximum=MAX_MANIFEST_BYTES, label="Shadow Inbox manifest",
+    )
+    entries = parse_inbox_manifest(manifest_bytes)
+    summary_bytes = read_regular_file(
+        bundle / "summary.json", maximum=2 * 1024 * 1024, label="Shadow Inbox summary",
+    )
+    return _validate_bound_manifest(entries, manifest_bytes, summary_bytes, run)
+
+
+def parse_bound_shadow_manifest(
+    manifest_bytes: bytes, summary_bytes: bytes, run: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Bind a parsed manifest to the same captured bytes; run must be validated."""
+    if len(manifest_bytes) > MAX_MANIFEST_BYTES or len(summary_bytes) > 2 * 1024 * 1024:
+        raise ValueError("Shadow Inbox evidence exceeds its bounded size")
+    entries = parse_inbox_manifest(manifest_bytes)
+    return _validate_bound_manifest(entries, manifest_bytes, summary_bytes, run)
+
+
+def _validate_bound_manifest(entries, manifest_bytes, summary_bytes, run):
+    if len({entry["case_id"] for entry in entries}) != len(entries):
+        raise ValueError("Shadow Inbox manifest has duplicate case identifiers")
+    if len({entry["input_index"] for entry in entries}) != len(entries):
+        raise ValueError("Shadow Inbox manifest has duplicate input indices")
+    summary = strict_json_loads(summary_bytes)
+    if not isinstance(summary, dict):
+        raise ValueError("summary.json must contain a JSON object")
     if set(summary) != _SUMMARY_KEYS:
         raise ValueError("summary.json violates the inbox summary v1 allowlist")
     if (
         summary.get("schema") != INBOX_SUMMARY_SCHEMA
+        or type(summary.get("schema_version")) is not int
         or summary.get("schema_version") != 1
         or summary.get("manifest") != "manifest.jsonl"
     ):
         raise ValueError("summary.json is not an inbox summary v1")
-    expected_digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    expected_digest = hashlib.sha256(manifest_bytes).hexdigest()
     if not secrets.compare_digest(str(summary.get("manifest_sha256", "")), expected_digest):
         raise ValueError("manifest.jsonl no longer matches its summary digest")
     processed_count = sum(entry["status"] == "processed" for entry in entries)
     failed_count = len(entries) - processed_count
+    if any(type(summary.get(key)) is not int for key in (
+        "input_count", "processed_count", "failed_count",
+    )):
+        raise ValueError("summary.json counts must be integers")
     if (
         summary.get("generated_at") != run["generated_at"]
         or summary.get("input_count") != run["unique_count"]
@@ -469,20 +513,37 @@ def load_analyst_labels(
         raise ValueError("refusing symbolic-link analyst label log")
     if not path.exists():
         return [], {}
-    if path.stat().st_size > 4 * 1024 * 1024:
-        raise ValueError("analyst label log exceeds the 4 MiB safety limit")
+    payload = read_regular_file(
+        path, maximum=MAX_LABEL_BYTES, label="analyst label log", allow_empty=True,
+    )
+    return parse_analyst_labels(payload, allowed_case_ids=allowed_case_ids)
+
+
+def parse_analyst_labels(
+    payload: bytes, *, allowed_case_ids: Optional[set[str]] = None,
+) -> tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Parse one captured append-only log; revision order is physical line order."""
+    if len(payload) > MAX_LABEL_BYTES:
+        raise ValueError("analyst label log exceeds its bounded size")
+    try:
+        text = payload.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("analyst label log is not valid UTF-8") from exc
     events: List[Dict[str, Any]] = []
     latest: Dict[str, Dict[str, Any]] = {}
-    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if not line.strip():
+    for line_number, line in enumerate(text.split("\n"), 1):
+        if not line.strip(" \t\r"):
             continue
+        if len(events) >= MAX_LABEL_EVENTS:
+            raise ValueError(f"label log exceeds the {MAX_LABEL_EVENTS} event safety limit")
         try:
-            event = json.loads(line)
-        except json.JSONDecodeError as exc:
+            event = strict_json_loads(line)
+        except ValueError as exc:
             raise ValueError(f"label line {line_number} is not valid JSON") from exc
         if not isinstance(event, dict) or set(event) != _LABEL_KEYS:
             raise ValueError(f"label line {line_number} violates the v1 privacy allowlist")
-        if event.get("schema") != SHADOW_LABEL_SCHEMA or event.get("schema_version") != 1:
+        if (event.get("schema") != SHADOW_LABEL_SCHEMA
+                or type(event.get("schema_version")) is not int or event["schema_version"] != 1):
             raise ValueError(f"label line {line_number} is not a Shadow Inbox label v1")
         if not _CASE_ID.fullmatch(str(event.get("case_id", ""))):
             raise ValueError(f"label line {line_number} has an invalid case_id")
@@ -490,9 +551,11 @@ def load_analyst_labels(
             raise ValueError(f"label line {line_number} has an unsupported label")
         if event.get("reason_code") not in LABEL_REASONS:
             raise ValueError(f"label line {line_number} has an unsupported reason_code")
+        if not isinstance(event["labeled_at"], str):
+            raise ValueError(f"label line {line_number} has an invalid labeled_at")
         try:
             labeled_at = datetime.fromisoformat(
-                str(event.get("labeled_at", "")).replace("Z", "+00:00")
+                event["labeled_at"].replace("Z", "+00:00")
             )
         except ValueError as exc:
             raise ValueError(f"label line {line_number} has an invalid labeled_at") from exc
@@ -502,8 +565,6 @@ def load_analyst_labels(
             raise ValueError(f"label line {line_number} refers to an unknown processed case")
         events.append(event)
         latest[event["case_id"]] = event
-        if len(events) > MAX_LABEL_EVENTS:
-            raise ValueError(f"label log exceeds the {MAX_LABEL_EVENTS} event safety limit")
     return events, latest
 
 

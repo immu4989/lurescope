@@ -50,6 +50,14 @@ Review the two evidence channels separately: the local fraud-content score and
 the deterministic email context. Authentication headers are trustworthy only
 when your receiving gateway supplied them. A low result is not proof of safety.
 
+The unreleased parser reports repeated HTML attributes as an inspection gap and
+retains the first value for extraction; it does not render the message like a
+browser. Uninterpretable address headers reject without scoring. See the
+[generated-input checks and limitations](GENERATED_INPUT_TESTS.md) before treating
+successful parsing as a complete inspection.
+Messages exceeding [cumulative HTML work limits](HTML_PARSING_LIMITS.md) reject
+without a score or proof. Keep those failures visible in evaluation coverage.
+
 ## 4. Create privacy-minimized case evidence
 
 ```bash

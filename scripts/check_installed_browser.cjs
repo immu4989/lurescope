@@ -18,6 +18,14 @@ const result = engine.scoreMessage("Please verify your bank account");
 assert.ok(Math.abs(result.fraud_probability - 0.8944714598915419) < 1e-5);
 assert.equal(result.label, "fraud");
 assert.ok(Number.isFinite(engine.scoreMessage("__proto__ constructor").fraud_probability));
+const authVectors = JSON.parse(fs.readFileSync(path.join(__dirname, "../tests/fixtures/authentication-results.json"), "utf8"));
+assert.equal(authVectors.profile, "asserted-authentication-results-subset-v1");
+assert.equal(authVectors.cases.length, 43);
+for (const item of authVectors.cases) {
+  assert.deepEqual(engine.reportedAuthenticationFailures(item.headers), {
+    failed: item.failed, incomplete: item.incomplete,
+  });
+}
 for (const filename of ["index.html", "evidence-explorer.js", "capacity-planner.js", "capacity-ui.js"]) {
   assert.ok(fs.statSync(path.join(assets, filename)).size > 0, `Missing browser asset: ${filename}`);
 }
@@ -32,4 +40,32 @@ assert.ok(uncertainty.warnings.some(w => w.includes("verify-uncertainty")));
 const altered = JSON.parse(fixture);
 altered.metrics.recall.lower = -1;
 assert.throws(() => evidence.summarizeArtifact(altered), /Invalid detector uncertainty report/);
-console.log("PASS installed browser model, dictionary scoring, assets, and grouped uncertainty view");
+const prediction = evidence.parseArtifact(fs.readFileSync(path.join(__dirname, "../tests/fixtures/prediction-import.json"), "utf8"));
+assert.equal(prediction.kind, "External prediction import");
+assert.equal(prediction.status, "Import claim · unverified");
+assert.equal(prediction.signature.authenticated, false);
+assert.equal(prediction.bindings.length, 4);
+const gate = evidence.summarizeArtifact({
+  schema: "https://github.com/immu4989/lurescope/spec/pilot-gate/v1",
+  verdict: "pass", metrics: {}, failed_checks: ["contradictory"], limitations: [],
+});
+assert.equal(gate.status, "Reported pass · unverified");
+assert.equal(gate.tone, "neutral");
+assert.ok(gate.warnings.some(w => w.includes("shadow verify-gate")));
+const proofClaim = {
+  predicateType: "https://github.com/immu4989/lurescope/spec/lureproof/v0.2",
+  predicate: {
+    assessment: {fraud_probability: .1, threshold: .5, label: "benign",
+      risk_tier: "review", evidence_codes: ["authentication_results_uninterpreted"]},
+    resilience: {clean_flagged: false, attack_count: 4, eligible_attack_count: 0,
+      evasion_count: 0, defense_recovery_count: 0},
+  },
+};
+const proofSummary = evidence.summarizeArtifact(proofClaim);
+assert.equal(proofSummary.status, "Reported review risk · unverified");
+assert.equal(proofSummary.tone, "neutral");
+assert.equal(proofSummary.signature.authenticated, false);
+assert.ok(proofSummary.warnings.some(w => w.includes("lurescope verify")));
+proofClaim.predicate.assessment.risk_tier = "low";
+assert.throws(() => evidence.summarizeArtifact(proofClaim), /Invalid LureProof display claims/);
+console.log("PASS installed browser model, assets, bounded evidence views and unverified risk claims");

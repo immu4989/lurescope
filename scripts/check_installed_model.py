@@ -7,8 +7,10 @@ No providers, downloads, model deserialization, or production traffic are used.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib
+import io
 import math
 import os
 import sys
@@ -207,6 +209,27 @@ def main(argv=None):
         if output.read_bytes() != before or list(Path(directory).glob(".lureproof-*.tmp")):
             raise ValueError("installed proof publication changed evidence or leaked staging files")
     triage = importlib.import_module("lurescope.triage")
+    for header, codes in (
+        ('mx.example; spf=pass reason="example spf=fail"', []),
+        ("mx.example; spf = fail", ["email_authentication_failed"]),
+        ("mx.example; spf/2=fail", ["authentication_results_uninterpreted"]),
+    ):
+        raw = ("Subject: Synthetic notes\nAuthentication-Results: " + header
+               + "\n\nRoutine notes.").encode()
+        observed_codes = [item.code for item in triage._context_evidence(triage.parse_email(raw))]
+        if observed_codes != codes:
+            raise ValueError("installed authentication header interpretation changed")
+    auth_proof = proof_module.create_email_proof(
+        b"Subject: Notes\nAuthentication-Results: mx.example; spf/2=fail\n\nRoutine notes.",
+        created_at="2026-10-02T00:00:00Z", subject_salt=bytes(range(32)),
+    )
+    if (not proof_module.verify_proof(auth_proof)["valid"]
+            or "authentication_results_uninterpreted" not in
+            auth_proof["predicate"]["assessment"]["evidence_codes"]):
+        raise ValueError("installed proof lost authentication interpretation gap")
+    auth_proof["predicate"]["assessment"]["risk_tier"] = "low"
+    if proof_module.verify_proof(auth_proof)["valid"]:
+        raise ValueError("installed proof accepted a hidden context review cue")
     nested = (b"Content-Type: message/rfc822\n\n" * 1200
               + b"Subject: Notes\n\nOrdinary notes")
     wide = (b"Content-Type: multipart/mixed; boundary=wide\n\n"
@@ -222,12 +245,67 @@ def main(argv=None):
             pass
         else:
             raise ValueError("installed proof creation accepted over-complex email")
+    from lurebench.schema import Lure, save_jsonl
+
+    from lurescope.regressions import run_local_regressions, verify_local_regressions
+
+    with tempfile.TemporaryDirectory(prefix="lurescope-regression-check-") as directory:
+        if not (root / "share/lurescope/spec/local-regression-run-v1.schema.json").is_file():
+            raise ValueError("installed local regression schema missing")
+        dataset, bundle = Path(directory) / "cases.jsonl", Path(directory) / "run"
+        record = Lure(
+            "synthetic", "Synthetic routine appointment reminder.", 0, "ai", "benign",
+            generator="synthetic-fixture",
+            meta={"evaluation_role": "development_regression", "synthetic": True,
+                  "license": "Apache-2.0", "family_id": "synthetic",
+                  "label_review": "synthetic_fixture"},
+        )
+        save_jsonl([record], dataset)
+        from lurescope import calibrate
+
+        policy_output = Path(directory) / "preserved-policy.json"
+        policy_output.write_bytes(b"previous reviewed evidence")
+        with patch.object(
+            calibrate, "PortableTfidfDetector",
+            side_effect=AssertionError("model constructed before metadata admission"),
+        ):
+            for meta in ({**record.meta, "review": "approved"}, {"review": "pending"}):
+                save_jsonl([replace(record, meta=meta)], dataset)
+                error = io.StringIO()
+                with contextlib.redirect_stderr(error):
+                    code = calibrate.main(["-d", str(dataset), "-o", str(policy_output)])
+                if (code != 2 or error.getvalue() != "! calibration inputs rejected (ValueError)\n"
+                        or policy_output.read_bytes() != b"previous reviewed evidence"):
+                    raise ValueError("installed calibration metadata admission failed")
+        save_jsonl([record], dataset)
+        with patch.dict(os.environ, {}, clear=True):
+            result = run_local_regressions(dataset, bundle, threshold=0.)
+            if result["expectations_met"] or result["counts"]["mismatched"] != 1:
+                raise ValueError("installed local regression hid a model mismatch")
+            if verify_local_regressions(bundle) != result:
+                raise ValueError("installed local regression did not reproduce")
+            (bundle / "predictions.json").write_bytes(b"{}")
+            try:
+                verify_local_regressions(bundle)
+            except ValueError:
+                pass
+            else:
+                raise ValueError("installed regression admitted altered predictions")
+        with patch.dict(os.environ, {"LURESCOPE_POLICY_ENFORCEMENT": "bound"}, clear=True):
+            try:
+                run_local_regressions(dataset, Path(directory) / "blocked", threshold=.5)
+            except policy_module.PolicyRequestError:
+                pass
+            else:
+                raise ValueError("installed regression bypassed enforced policy mode")
+
     for name, module in list(sys.modules.items()):
         if name == "lurescope" or name.startswith("lurescope."):
             location = getattr(module, "__file__", None)
             if location is None or not Path(location).resolve().is_relative_to(root):
                 raise ValueError("LureScope import escaped the installed root")
-    print("PASS installed data-only scoring, private proof publication, and MIME/header limits "
+    print("PASS installed data-only scoring, regression replay, private proof publication, "
+          "and MIME/header limits "
           "with model frameworks blocked")
     return 0
 

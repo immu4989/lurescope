@@ -22,6 +22,8 @@ from lurebench.calibration import clopper_pearson_upper
 from . import service
 from .inbox import MAX_INBOX_MESSAGES
 from .integrations import load_inbox_manifest
+from .json_limits import strict_json_loads
+from .local_io import read_regular_file
 from .shadow import build_shadow_report, load_analyst_labels, load_shadow_run
 
 PILOT_PLAN_SCHEMA = "https://github.com/immu4989/lurescope/spec/pilot-plan/v1"
@@ -29,6 +31,7 @@ PILOT_GATE_SCHEMA = "https://github.com/immu4989/lurescope/spec/pilot-gate/v1"
 PILOT_GATE_METHOD = "one_sided_clopper_pearson_exact_v1"
 CONFIDENCE_SCOPE = "per_metric_one_sided"
 LABELING_PROTOCOLS = ("full_blinded_review", "full_review")
+MAX_PILOT_PLAN_BYTES = 64 * 1024
 
 _PLAN_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 _DETECTOR_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$")
@@ -75,8 +78,10 @@ def _timestamp() -> str:
 
 
 def _parse_timestamp(value: object, field: str) -> datetime:
+    if not isinstance(value, str) or len(value) > 100:
+        raise ValueError(f"{field} must be an ISO 8601 timestamp")
     try:
-        timestamp = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
         raise ValueError(f"{field} must be an ISO 8601 timestamp") from exc
     if timestamp.tzinfo is None:
@@ -99,7 +104,10 @@ def _probability(
 ) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be a number")
-    result = float(value)
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{field} must be between zero and one") from exc
     if not math.isfinite(result):
         raise ValueError(f"{field} must be finite")
     if result < 0 or result > 1:
@@ -111,38 +119,15 @@ def _probability(
     return result
 
 
-def _read_regular(path: Path, max_bytes: int = 64 * 1024) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"refusing symbolic-link {path.name}")
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    if path.stat().st_size > max_bytes:
-        raise ValueError(f"{path.name} exceeds the {max_bytes} byte safety limit")
-    return path.read_bytes()
+def _read_regular(path: Path, max_bytes: int = MAX_PILOT_PLAN_BYTES) -> bytes:
+    return read_regular_file(
+        path, maximum=max_bytes, label="pilot evidence", allow_empty=True,
+    )
 
 
-def _load_strict_json(path: Path, max_bytes: int = 64 * 1024) -> Any:
-    """Load bounded UTF-8 JSON without duplicate keys or non-finite constants."""
-
-    def no_duplicates(pairs: list[tuple[str, Any]]) -> Dict[str, Any]:
-        result: Dict[str, Any] = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f"{path.name} contains a duplicate JSON key: {key}")
-            result[key] = value
-        return result
-
-    def reject_constant(value: str) -> None:
-        raise ValueError(f"{path.name} contains a non-standard JSON constant: {value}")
-
-    try:
-        return json.loads(
-            _read_regular(path, max_bytes).decode("utf-8"),
-            object_pairs_hook=no_duplicates,
-            parse_constant=reject_constant,
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise ValueError(f"{path.name} is not strict UTF-8 JSON") from exc
+def _load_strict_json(path: Path, max_bytes: int = MAX_PILOT_PLAN_BYTES) -> Any:
+    """Load bounded, unambiguous UTF-8 evidence with structural limits."""
+    return strict_json_loads(_read_regular(path, max_bytes))
 
 
 def _write_new(path: Path, payload: bytes) -> None:
@@ -167,13 +152,20 @@ def _replace_private(path: Path, payload: bytes) -> None:
 
 def load_pilot_plan(path: Path) -> Dict[str, Any]:
     """Load and strictly validate a Pilot Gate plan v1."""
-    path = Path(path)
-    plan = _load_strict_json(path)
+    return parse_pilot_plan(_read_regular(Path(path)))
+
+
+def parse_pilot_plan(payload: bytes) -> Dict[str, Any]:
+    """Validate the exact bytes a caller will bind, without rereading a path."""
+    if not isinstance(payload, bytes) or len(payload) > MAX_PILOT_PLAN_BYTES:
+        raise ValueError("pilot plan must be bounded UTF-8 bytes")
+    plan = strict_json_loads(payload)
     if not isinstance(plan, dict) or set(plan) != _PLAN_KEYS:
         raise ValueError("pilot plan violates the v1 allowlist")
-    if plan.get("schema") != PILOT_PLAN_SCHEMA or plan.get("schema_version") != 1:
+    if (plan.get("schema") != PILOT_PLAN_SCHEMA
+            or type(plan.get("schema_version")) is not int or plan["schema_version"] != 1):
         raise ValueError("pilot plan is not a Pilot Gate plan v1")
-    if not _PLAN_ID.fullmatch(str(plan.get("plan_id", ""))):
+    if not isinstance(plan["plan_id"], str) or not _PLAN_ID.fullmatch(plan["plan_id"]):
         raise ValueError("plan_id must be a 1-64 character lowercase slug")
     _parse_timestamp(plan["created_at"], "created_at")
     if plan.get("labeling_protocol") not in LABELING_PROTOCOLS:
@@ -265,16 +257,21 @@ def load_pilot_gate(bundle: Path, plan_path: Optional[Path] = None) -> Dict[str,
 
     bundle = Path(bundle)
     registered_plan = bundle / "pilot-plan.json"
+    supplied_digest = None
     if plan_path is not None:
         source_plan = Path(plan_path)
+        source_bytes = _read_regular(source_plan)
+        supplied_digest = hashlib.sha256(source_bytes).hexdigest()
         if not secrets.compare_digest(
-            _read_regular(source_plan), _read_regular(registered_plan)
+            source_bytes, _read_regular(registered_plan)
         ):
             raise ValueError("registered pilot plan differs from the supplied assurance plan")
     actual = _load_strict_json(bundle / "pilot-gate.json", 2 * 1024 * 1024)
     if not isinstance(actual, dict):
         raise ValueError("pilot-gate.json must contain a JSON object")
     expected = build_pilot_gate(bundle, registered_plan)
+    if supplied_digest is not None and expected["plan_binding"]["sha256"] != supplied_digest:
+        raise ValueError("evaluated pilot plan differs from the supplied assurance plan")
     try:
         generated_at = _parse_timestamp(actual["generated_at"], "gate generated_at")
         run_at = _parse_timestamp(expected["run_binding"]["generated_at"], "run generated_at")
@@ -283,7 +280,11 @@ def load_pilot_gate(bundle: Path, plan_path: Optional[Path] = None) -> Dict[str,
     if generated_at < run_at:
         raise ValueError("pilot-gate.json cannot predate its Shadow Inbox run")
     expected["generated_at"] = actual["generated_at"]
-    if actual != expected:
+    # Python equality conflates booleans, integers, and floating-point values.
+    # Normalize key order/whitespace, but retain the producer's JSON types.
+    if json.dumps(actual, sort_keys=True, allow_nan=False) != json.dumps(
+        expected, sort_keys=True, allow_nan=False,
+    ):
         raise ValueError("pilot-gate.json does not match current plan, manifest, and labels")
     return actual
 
@@ -357,8 +358,9 @@ def create_pilot_plan(
 
 def pilot_plan_sha256(path: Path) -> str:
     """Return the digest operators can register before running the pilot."""
-    load_pilot_plan(path)
-    return hashlib.sha256(_read_regular(Path(path))).hexdigest()
+    payload = _read_regular(Path(path))
+    parse_pilot_plan(payload)
+    return hashlib.sha256(payload).hexdigest()
 
 
 def detector_artifact_sha256(detector: str) -> Optional[str]:
@@ -424,8 +426,9 @@ def build_pilot_gate(bundle: Path, plan_path: Path) -> Dict[str, Any]:
     """Evaluate a pre-registered plan against an aggregate Shadow Inbox report."""
     bundle = Path(bundle)
     plan_path = Path(plan_path)
-    plan_digest = hashlib.sha256(_read_regular(plan_path)).hexdigest()
-    plan = load_pilot_plan(plan_path)
+    plan_bytes = _read_regular(plan_path)
+    plan_digest = hashlib.sha256(plan_bytes).hexdigest()
+    plan = parse_pilot_plan(plan_bytes)
     run = load_shadow_run(bundle)
     run_timestamp = _parse_timestamp(run["generated_at"], "run generated_at")
     if _parse_timestamp(plan["created_at"], "plan created_at") > run_timestamp:
@@ -711,7 +714,7 @@ def write_pilot_gate(bundle: Path, plan_path: Path) -> Dict[str, Any]:
     bundle = Path(bundle)
     plan_path = Path(plan_path)
     source_bytes = _read_regular(plan_path)
-    load_pilot_plan(plan_path)
+    parse_pilot_plan(source_bytes)
     if _read_regular(plan_path) != source_bytes:
         raise ValueError("pilot plan changed while it was being registered")
     registered_plan = bundle / "pilot-plan.json"
@@ -724,6 +727,8 @@ def write_pilot_gate(bundle: Path, plan_path: Path) -> Dict[str, Any]:
             _write_new(registered_plan, source_bytes)
     load_pilot_plan(registered_plan)
     gate = build_pilot_gate(bundle, registered_plan)
+    if gate["plan_binding"]["sha256"] != hashlib.sha256(source_bytes).hexdigest():
+        raise ValueError("evaluated pilot plan differs from the registered source plan")
     _replace_private(
         bundle / "pilot-gate.json",
         (json.dumps(gate, indent=2, sort_keys=True) + "\n").encode("utf-8"),

@@ -52,6 +52,22 @@ def test_exact_code_schema_and_corpus_are_required(tmp_path, source_and_members)
     assert contract.verify(wheel, root, package) == 4
 
 
+@pytest.mark.parametrize("source_and_members", ["lurescope"], indirect=True)
+@pytest.mark.parametrize("name", ["label-comparison-v1", "label-review-queue-v1"])
+def test_review_schemas_must_ship_exactly(tmp_path, source_and_members, name):
+    package, root, members = source_and_members
+    source = root / f"spec/{name}.schema.json"
+    source.write_bytes(b'{"new":true}')
+    member = f"lurescope-0.0.0.data/data/share/lurescope/spec/{name}.schema.json"
+    with pytest.raises(ValueError, match="missing"):
+        contract.verify(wheel_at(tmp_path / "missing.whl", members), root, package)
+    members[member] = b'{}'
+    with pytest.raises(ValueError, match="stale"):
+        contract.verify(wheel_at(tmp_path / "stale.whl", members), root, package)
+    members[member] = source.read_bytes()
+    assert contract.verify(wheel_at(tmp_path / "good.whl", members), root, package) == 5
+
+
 def test_nested_python_modules_must_ship_exactly(tmp_path, source_and_members):
     package, root, members = source_and_members
     relative = f"{package}/detectors/nested.py"

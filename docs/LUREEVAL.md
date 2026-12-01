@@ -36,10 +36,20 @@ The receipt includes:
 - only slices meeting the declared minimum count.
 
 If the registered plan names a decision-policy ID, `--policy policy.json` is
-required and its ID must match. LureScope refuses to publish an unbound policy
-claim. If the bundle came from `lurescope defender import`, the receipt declares
+required. Its ID, detector and threshold must match the registered control; a v3
+policy's bound model-artifact digest must also match. The bounded policy loader
+is pinned to the exact bytes hashed for the receipt, so validation cannot accept
+different contents from a second read. LureScope refuses mismatched policy claims.
+If the bundle came from `lurescope defender import`, the receipt declares
 `microsoft_defender_export` as its source and binds the minimized import artifact;
 it still reports the registered LureScope routing control.
+
+Legacy policy IDs are labels, not content commitments. The v1 pilot plan registers
+an ID, not the complete policy-byte digest; the receipt commits the supplied policy
+bytes at publication, **not proof of their preregistration**. Keep the reviewed
+policy and its trusted digest separately. Matching an artifact digest does not
+prove a historical runtime used that policy or implementation. These checks are
+unreleased source-branch hardening, not a claim about published PyPI 0.11.0.
 
 ## Verify authentication
 

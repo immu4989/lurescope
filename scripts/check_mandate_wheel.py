@@ -11,6 +11,7 @@ def verify(wheel: Path, root: Path, package: str) -> int:
     sources = list((root / package).rglob("*.py"))
     sources.append(root / "spec/decision-policy-v3.schema.json")
     if package == "lurescope":
+        sources.extend((root / "spec").glob("label-*.schema.json"))
         sources.extend(
             path for path in (root / package / "data").rglob("*")
             if path.is_file() and path.suffix in {".eml", ".jsonl"}

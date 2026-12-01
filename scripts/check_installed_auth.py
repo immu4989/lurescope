@@ -28,6 +28,7 @@ def main(argv=None):
     from fastapi import HTTPException, Request, Response
 
     from lurescope import security
+    from lurescope.browser_boundary import BrowserRequestBoundary
     from lurescope.http_boundary import MAX_REQUEST_JSON_NODES, RequestBodyLimit
 
     sent = []
@@ -88,6 +89,36 @@ def main(argv=None):
 
     asyncio.run(check_admission())
 
+    async def check_browser_boundary():
+        messages = []
+
+        async def forbidden_receive():
+            raise ValueError("installed browser rejection consumed an upload")
+
+        async def collect(message):
+            messages.append(message)
+
+        async def response(scope, receive, send):
+            await send({'type': 'http.response.start', 'status': 200,
+                        'headers': [(b'Cache-Control', b'public, max-age=3600')]})
+            await send({'type': 'http.response.body', 'body': b'{}'})
+
+        boundary = BrowserRequestBoundary(response)
+        scope = {'type': 'http', 'http_version': '1.1', 'scheme': 'http',
+                 'method': 'POST', 'path': '/score'}
+        for headers, expected in (
+            ([(b'host', b'unconfigured.invalid')], 400),
+            ([(b'host', b'localhost'), (b'origin', b'https://untrusted.invalid')], 403),
+            ([(b'host', b'localhost')], 200),
+        ):
+            messages.clear()
+            await boundary({**scope, 'headers': headers}, forbidden_receive, collect)
+            if (messages[0]['status'] != expected
+                    or dict(messages[0]['headers']).get(b'cache-control') != b'no-store'):
+                raise ValueError('installed host/origin/cache boundary did not hold')
+
+    asyncio.run(check_browser_boundary())
+
     variables = ("LURESCOPE_PUBLIC_MODE", "LURESCOPE_API_KEY_SCRYPT",
                  "LURESCOPE_RATE_LIMIT_PER_MINUTE", "LURESCOPE_PROVIDER_DAILY_LIMIT")
     saved = {name: os.environ.get(name) for name in variables}
@@ -130,12 +161,47 @@ def main(argv=None):
                 os.environ.pop(name, None)
             else:
                 os.environ[name] = value
+    from lurescope.http_metrics import HttpMetrics, MetricsSettings
+
+    metrics = HttpMetrics(MetricsSettings(True, security.ApiKeyVerifier.parse(encoded)))
+    route = metrics.enter("/synthetic-private-path")
+    metrics.finish(route, "5xx", "complete", .25)
+    metric_request = Request({"type": "http", "path": "/metrics", "headers": [header]})
+    exported = metrics.scrape(metric_request)
+    if (exported.status_code != 200 or exported.headers["cache-control"] != "no-store"
+            or b"synthetic-private-path" in exported.body or key.encode() in exported.body
+            or b'route="other",status_class="5xx",outcome="complete"} 1' not in exported.body):
+        raise ValueError("installed telemetry changed privacy or accounting semantics")
+    try:
+        metrics.scrape(Request({"type": "http", "headers": [header, header]}))
+    except HTTPException as exc:
+        if exc.status_code != 401:
+            raise
+    else:
+        raise ValueError("installed telemetry accepted duplicate credentials")
+    from lurescope.triage import EmailTooComplex, parse_email
+
+    parsed = parse_email(
+        b"Content-Type: text/html; charset=utf-8\n\n"
+        b"<a href='https://first.invalid' href>notes</a><img alt> <"
+    )
+    if (parsed.body != "notes <" or parsed.urls != ["https://first.invalid"]
+            or "ambiguous_html_attributes" not in parsed.inspection_gaps):
+        raise ValueError("installed HTML intake lost attribute or end-of-input semantics")
+    try:
+        parse_email(b"Content-Type: text/html\n\n"
+                    + b"<a href='https://example.invalid/'>x</a>" * 1025)
+    except EmailTooComplex:
+        pass
+    else:
+        raise ValueError("installed HTML intake ignored its cumulative link budget")
     for name, module in list(sys.modules.items()):
         if name == "lurescope" or name.startswith("lurescope."):
             location = getattr(module, "__file__", None)
             if location is None or not Path(location).resolve().is_relative_to(root):
                 raise ValueError("authentication imports escaped installed wheel")
-    print("PASS installed upload capacity/deadlines, JSON admission, key checks, and rotation")
+    print("PASS installed host/origin/cache boundaries, upload capacity/deadlines, "
+          "JSON/HTML admission, key checks, rotation, and private telemetry")
     return 0
 
 

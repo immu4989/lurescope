@@ -22,6 +22,9 @@ REQUIRED = (
     "tests/evidence_explorer.test.cjs", "tests/workbench_ui.test.cjs",
     "tests/capacity_planner.test.cjs", "tests/capacity_ui.test.cjs",
     "tests/fixtures/cluster-uncertainty.json",
+    "tests/fixtures/prediction-import.json",
+    "tests/fixtures/authentication-results.json",
+    "tests/test_browser_email_risk.py",
 )
 
 

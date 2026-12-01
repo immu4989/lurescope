@@ -4,6 +4,11 @@ LureScope remains local-first. Public mode adds a safe application boundary for
 single-process deployments; it does not replace TLS termination, a distributed
 rate limiter, an identity provider, or cloud billing controls.
 
+For private single-worker operations, optional [HTTP metrics](HTTP_METRICS.md)
+expose bounded request/error/latency observations with a separate monitoring key.
+They are disabled by default, contain no message-derived labels, and do not
+establish fraud accuracy, successful delivery, or a durable audit trail.
+
 ### Source-branch scoring failure semantics
 
 Unreleased serving changes reject detector abstentions, non-finite numbers,
@@ -32,8 +37,12 @@ invalid moderation category responses raise instead of falling back to a boolean
 flag. `/score`, `/attack`, and `/triage/email` return a redacted `502`, without a
 decision or evasion claim; proof creation already refuses provider-backed
 moderation. This parser fix requires the companion adapter update, not merely a
-LureScope upgrade with the older published LureBench dependency. Test and deploy
-compatible builds together. A valid moderation maximum remains a content-safety
+LureScope upgrade with the older published LureBench dependency. The source service
+now probes strict-result capability before creating a moderation provider client;
+the known older adapter is refused with a configuration error rather than called.
+These finite probes do not authenticate dependency code or exhaustively prove
+parsing behavior. Test and deploy compatible builds together.
+A valid moderation maximum remains a content-safety
 proxy, not calibrated fraud probability.
 
 ### Source-branch detector lifecycle
@@ -82,6 +91,68 @@ There is no HTTP cache-management endpoint.
 
 ### Source-branch HTTP input boundary
 
+#### Host, browser-origin and response-cache boundary
+
+Unreleased source builds admit only `localhost`, `127.0.0.1`, and `[::1]` by
+default, in both local and public mode. Requests with another Host, missing or
+duplicate Host headers, malformed authorities or duplicate Origin/Fetch Metadata
+headers return a fixed `400` before upload reading, authentication or model work.
+This limits unconfigured-host/DNS-rebinding paths; it does not authenticate a
+client that can forge headers. Hostnames are exact, case-insensitive matches;
+IPv6 uses bracketed notation. Ports are validated but are not part of the host
+allowlist. Wildcards, suffix matching, URL/userinfo syntax, zones and trailing-dot
+aliases are not supported, and the middleware never redirects an invalid host.
+
+For a reviewed deployment on a non-loopback hostname, explicitly configure it:
+
+```bash
+export LURESCOPE_HTTP_ALLOWED_HOSTS='api.example.invalid,127.0.0.1,localhost,[::1]'
+# Keep LURESCOPE_PUBLIC_MODE=true and the other authentication/gateway controls.
+```
+
+Replace the example with a hostname you control. Include any explicitly approved
+health-check authority. This setting is not the listening address: binding Uvicorn
+to `0.0.0.0` does not authorize every Host. The digest-pinned Compose image below
+is an older release and does not automatically contain these source changes.
+
+Unsafe methods (anything other than GET/HEAD/OPTIONS) with an Origin must match
+the request's scheme, host and effective port, or an explicitly configured
+`LURESCOPE_HTTP_TRUSTED_ORIGINS` entry. Null, malformed, same-site-but-other-origin,
+and suffix/prefix lookalikes do not qualify. Cross-site/same-site Fetch Metadata
+also rejects unsafe requests unless their Origin is explicitly trusted. A
+non-browser client without those headers remains supported; authentication is
+still required by protected deployments. This is not an identity check or
+protection against malicious native clients or same-origin script compromise.
+
+Behind a TLS proxy, preserve a validated Host and correctly configure trusted
+proxy handling of the ASGI scheme, or explicitly register the intended external
+origin, for example `LURESCOPE_HTTP_TRUSTED_ORIGINS=https://ui.example.invalid`.
+Do not blindly trust arbitrary forwarded headers: this middleware does not read
+`X-Forwarded-Host`, `X-Forwarded-Proto`, or `Forwarded`. Review Uvicorn and gateway
+proxy trust separately. Allowing an origin here does not add CORS response headers
+or waive bearer authentication; cross-origin browser access requires a separately
+reviewed CORS policy. Omit the setting when no additional origin is intended.
+
+Configuration is captured at application construction. Each list has at most 32
+entries and 8,192 characters; blank/malformed/duplicate normalized settings fail
+startup with a fixed diagnostic. Restart workers for changes. Tests explicitly
+configure their synthetic `testserver` authority; production defaults do not.
+
+API responses, including admission/validation failures, replace permissive cache
+headers with `Cache-Control: no-store`. Unexpected-error responses also explicitly
+carry that policy and redact exception detail. Responses add `nosniff` and a
+`no-referrer` policy; successful static assets retain their existing cache policy.
+This follows [OWASP's REST response-header guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)
+and [origin/Fetch Metadata defenses](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
+No-store governs compliant HTTP caches, not browser memory, the Cache API, logs,
+proxy instrumentation, screenshots or caller persistence. An error also does not
+prove that no provider work occurred; do not blindly retry potentially billable work.
+
+These are HTTP application checks, not header/connection size limits, TLS, network
+isolation, a CORS implementation, WebSocket admission, or government certification.
+Keep gateway and identity controls. Inspect the actual response headers after
+deployment; do not infer that a proxy or older image retained the source policy.
+
 All HTTP routes now enforce an **8 MiB total body-byte limit before routing and
 JSON parsing**, in local and public mode. The middleware counts actual ASGI
 body chunks; absent or understated `Content-Length` cannot bypass the limit.
@@ -91,11 +162,15 @@ the application does not decompress request bodies. Request-validation errors
 return a fixed `422` message rather than echoing submitted field values or email
 content. This changes the diagnostic response shape from framework defaults.
 
-Declared JSON (`application/json`, `application/*+json`, or the API's absent-header
-default) is checked for duplicate keys, nonfinite numbers, overflowing literals,
+Declared JSON (`application/json` or `application/*+json`) and absent-content-type
+bodies are checked for duplicate keys, nonfinite numbers, overflowing literals,
 and excessive nesting before framework decoding. JSON structure is additionally
 limited to **100,000 nodes** (each container, scalar value, and object key counts
 once), **128 container levels**, and **4,096 characters per unquoted token**.
+Absence of Content-Type is preflighted for compatibility, not a promise of route
+acceptance: the locked FastAPI version rejects it for model-backed requests,
+whereas older supported versions may parse it. Clients should send explicit
+`Content-Type: application/json`.
 These limits are checked before the standard decoder allocates the object graph;
 duplicate keys count even though strict decoding subsequently rejects them.
 String contents do not add nodes: an email containing brackets, escaped quotes,
@@ -381,6 +456,8 @@ it. Enforce the real monetary ceiling at the provider account and gateway too.
 
 | Variable | Local default | Public default | Purpose |
 |---|---:|---:|---|
+| `LURESCOPE_HTTP_ALLOWED_HOSTS` | loopback names | loopback names | Source-only exact host allowlist; configure deployment hostname explicitly. |
+| `LURESCOPE_HTTP_TRUSTED_ORIGINS` | unset | unset | Source-only additional exact browser origins; no wildcard or CORS permission. |
 | `LURESCOPE_PUBLIC_MODE` | `false` | — | Enable fail-closed deployment behavior. |
 | `LURESCOPE_API_KEY_SCRYPT` | empty | required | Up to eight distinct comma-separated random-salted scrypt verifiers. |
 | `LURESCOPE_RATE_LIMIT_PER_MINUTE` | `0` | `60` | Per-key, process-local sliding-window limit. |

@@ -171,9 +171,10 @@ class RequestBodyLimit:
             await reject(400, "request length does not match received bytes")
             return
 
-        # FastAPI treats an absent Content-Type as JSON for these model-backed
-        # APIs. Reject duplicate keys/nonfinite constants before its permissive
-        # decoder can discard that evidence. Avoid changing non-JSON protocols.
+        # Also preflight absent Content-Type for older supported FastAPI versions
+        # that parse it as JSON. Newer strict-content-type versions may reject it
+        # at routing. Never let a permissive decoder discard duplicate/nonfinite
+        # evidence. Avoid changing explicitly non-JSON protocols.
         is_json = (not content_types or content_types[0] == b"application/json"
                    or (content_types[0].startswith(b"application/")
                        and content_types[0].endswith(b"+json")))

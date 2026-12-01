@@ -58,6 +58,9 @@ def test_default_engine_is_resolved_for_each_provider_request(monkeypatch):
 @pytest.mark.parametrize("name,env", [("llm-judge", "MISTRAL_API_KEY"),
                                       ("openai-moderation", "OPENAI_API_KEY")])
 def test_provider_clients_are_not_retained_between_requests(monkeypatch, name, env):
+    from lurescope import compatibility
+
+    monkeypatch.setattr(compatibility, "require_moderation_results", lambda: None)
     created = []
 
     def construct(*args, **kwargs):
@@ -219,6 +222,9 @@ def test_optional_model_initialization_does_not_lock_default_model(monkeypatch):
 
 
 def test_cache_cardinality_is_fixed_across_all_request_controls(monkeypatch):
+    from lurescope import compatibility
+
+    monkeypatch.setattr(compatibility, "require_moderation_results", lambda: None)
     monkeypatch.setenv("LURESCOPE_ALLOW_UNSAFE_LLAMA_GUARD", "1")
     monkeypatch.setattr(service, "get_detector", lambda *a, **kw: object())
     monkeypatch.setattr(service, "PortableTfidfDetector", lambda *a, **kw: object())

@@ -10,6 +10,111 @@ from lurescope.proof import create_email_proof, verify_proof
 from lurescope.triage import parse_email, triage_email
 
 
+@pytest.mark.parametrize("html", ["<a href>notes</a>", "<img alt>notes", "<img alt=''>notes"])
+def test_empty_html_attribute_values_do_not_crash_or_invent_text(html):
+    parsed = parse_email(b"Content-Type: text/html; charset=utf-8\n\n" + html.encode())
+    assert parsed.body == "notes"
+    assert parsed.urls == []
+
+
+@pytest.mark.parametrize("html,expected", [
+    ("<a href='https://first.invalid' href='https://second.invalid'>notes</a>",
+     ["https://first.invalid"]),
+    ("<a href href='https://second.invalid'>notes</a>", []),
+    ("<a HREF='https://first.invalid' href>notes</a>", ["https://first.invalid"]),
+])
+def test_duplicate_html_attributes_retain_first_value_and_explicit_review(html, expected):
+    raw = b"Content-Type: text/html; charset=utf-8\n\n" + html.encode()
+    parsed = parse_email(raw)
+    assert parsed.urls == expected
+    assert "ambiguous_html_attributes" in parsed.inspection_gaps
+    result = triage_email(raw, "heuristic-v0")
+    assert result.risk_tier == "review"
+    assert "ambiguous_html_attributes" in {item.code for item in result.evidence}
+
+
+def test_html_parser_finishes_buffered_plain_text_at_end_of_input():
+    parsed = parse_email(b"Content-Type: text/html; charset=utf-8\n\nnotes <")
+    assert parsed.body == "notes <"
+
+
+@pytest.mark.parametrize("failure", [IndexError, AttributeError])
+def test_uninterpretable_address_header_rejects_before_scoring(monkeypatch, failure):
+    from email import policy
+
+    original = policy.EmailPolicy.header_fetch_parse
+
+    def library_failure(self, name, value):
+        if name.casefold() == "from":
+            raise failure("synthetic-private-parser-detail")
+        return original(self, name, value)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("malformed header reached scoring")
+
+    # Exercise the observed CPython failure even on versions that repair this
+    # particular malformed address. Generated tests also use the real parser.
+    monkeypatch.setattr(policy.EmailPolicy, "header_fetch_parse", library_failure)
+    monkeypatch.setattr(service, "score", forbidden)
+    with pytest.raises(ValueError, match="header could not be interpreted safely") as error:
+        triage_email(b'From: "\n\nSynthetic private notes', "heuristic-v0")
+    assert "synthetic-private" not in str(error.value)
+
+
+@pytest.mark.parametrize("value", ['"', ':;0'])
+def test_observed_malformed_header_fixtures_do_not_escape_low_level_errors(value):
+    from lurescope.triage import EmailMalformed
+
+    try:
+        parsed = parse_email(("From: " + value + "\n\nSynthetic notes").encode())
+    except EmailMalformed:
+        return
+    # A future CPython parser may recover, but must expose the syntactic defect.
+    assert "mime_parse_defect" in parsed.inspection_gaps
+
+
+def test_duplicate_html_attribute_cue_survives_minimized_proof():
+    raw = (b"Subject: Notes\nContent-Type: text/html\n\n"
+           b"<a href='https://first.invalid' href='https://second.invalid'>notes</a>")
+    proof = create_email_proof(raw, "heuristic-v0")
+    assert verify_proof(proof)["valid"]
+    assert "ambiguous_html_attributes" in proof["predicate"]["assessment"]["evidence_codes"]
+    assert b"first.invalid" not in json.dumps(proof).encode()
+
+
+@pytest.mark.parametrize("endpoint", ["/triage/email", "/proof/email"])
+@pytest.mark.parametrize("failure", [IndexError, AttributeError])
+def test_api_rejects_header_parser_failures_without_partial_decisions(
+    endpoint, failure, monkeypatch,
+):
+    from email import policy
+
+    from fastapi.testclient import TestClient
+
+    from lurescope.app import app
+
+    original = policy.EmailPolicy.header_fetch_parse
+
+    def library_failure(self, name, value):
+        if name.casefold() == "from":
+            raise failure("synthetic-private-parser-detail")
+        return original(self, name, value)
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("parser failure reached scoring")
+
+    monkeypatch.setattr(policy.EmailPolicy, "header_fetch_parse", library_failure)
+    monkeypatch.setattr(service, "score", forbidden)
+    with TestClient(app) as client:
+        response = client.post(endpoint, json={
+            "raw_email": 'From: "\nSubject: private-marker\n\nprivate-body',
+            "detector": "heuristic-v0",
+        })
+    assert response.status_code == 400
+    assert set(response.json()) == {"detail"}
+    assert "private-" not in response.text
+
+
 @pytest.mark.parametrize(("headers", "body", "code"), [
     (b"Content-Type: application/pkcs7-mime", b"opaque", "uninspected_body_part"),
     (b"Content-Type: text/calendar", b"opaque", "uninspected_body_part"),

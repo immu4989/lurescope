@@ -8,6 +8,15 @@ measure routing quality before anyone considers enforcement.
 
 This is decision support, not an autonomous mail control.
 
+Evidence intake is bounded and strict: manifest, run/summary, and label JSON
+reject duplicate keys, non-finite literals (including numeric overflow), invalid
+Unicode scalars, and excessive structure. JSONL records are separated by LF;
+Unicode line separators inside valid JSON strings remain content. Schema versions
+and summary counts cannot be coerced from booleans or floats. Empty or absent
+analyst-label logs remain valid **unlabeled** evidence, not successful review.
+See [Pilot Gate's evidence boundaries](PILOT_GATE.md#evidence-admission-and-replay-boundaries)
+for filesystem assumptions and limits; these checks do not authenticate a bundle.
+
 ## Start with the synthetic pack
 
 ```bash
@@ -109,6 +118,11 @@ content into the bundle. `analyst-labels.jsonl` is append-only: corrections add 
 new event, and the latest decision for each case controls the report. The log is an
 audit trail, not cryptographic authentication. Protect the directory with normal
 access control and retention policy.
+
+Before treating labels as evaluation evidence, use the unreleased
+[two-reviewer comparison](LABEL_REVIEW.md) to inspect missing reviews, uncertainty
+and disagreement. It creates a separate private report/queue and never changes
+the pilot's labels or chooses a winner automatically.
 
 Rebuild the aggregate report at any time:
 

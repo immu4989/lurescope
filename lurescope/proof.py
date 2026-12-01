@@ -27,6 +27,7 @@ from lurebench import __version__ as lurebench_version
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from . import __version__, service
+from .email_risk import validate_email_risk_claim
 from .local_io import read_regular_file
 from .permit import _strict
 from .triage import MAX_SCORE_TEXT, parse_email, triage_email
@@ -263,6 +264,11 @@ def _validate_statement(statement: Dict[str, Any]) -> List[str]:
         errors.append("resilience.clean_flagged conflicts with assessment probability")
     if assessment.label != ("fraud" if expected_clean else "benign"):
         errors.append("assessment.label conflicts with probability and threshold")
+    try:
+        validate_email_risk_claim(assessment.risk_tier, assessment.fraud_probability,
+                                  assessment.threshold, assessment.evidence_codes)
+    except ValueError:
+        errors.append("assessment.risk_tier is inconsistent with score or context evidence")
     if [item.attack for item in resilience.outcomes] != list(LOCAL_ATTACKS):
         errors.append("resilience outcomes must contain each required attack once, in order")
     for item in resilience.outcomes:

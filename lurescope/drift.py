@@ -446,7 +446,7 @@ def validate_scuba_drift(
         raise ValueError("SCuBA drift record violates the v1 field allowlist")
     if drift.get("schema") != DRIFT_SCHEMA or drift.get("schema_version") != 1:
         raise ValueError("SCuBA drift schema identifier is unsupported")
-    if isinstance(drift.get("schema_version"), bool):
+    if type(drift.get("schema_version")) is not int:
         raise ValueError("SCuBA drift schema version must be an integer")
     generated_at = _parse_timestamp(drift.get("generated_at"), "generated_at")
     validate_scuba_evidence(before_evidence)

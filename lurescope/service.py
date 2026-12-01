@@ -77,6 +77,7 @@ DETECTOR_INFO = {
     ),
     "openai-moderation": (
         "content-safety moderation API (a fraud proxy, not a fraud model)",
+        "a compatible strict-result LureBench adapter (check-compatibility), "
         "OPENAI_API_KEY and the 'openai' package",
     ),
     "llama-guard-3": (
@@ -172,6 +173,10 @@ def _detector(name: str, engine: Optional[str] = None, model: Optional[str] = No
             raise DetectorUnavailable(_needs(name)) from exc
     if name in EXTENDED:
         try:
+            if name == "openai-moderation":
+                from .compatibility import require_moderation_results
+
+                require_moderation_results()
             return get_detector(name)
         except Exception as exc:  # noqa: BLE001 - missing key/dep -> clean 400
             raise DetectorUnavailable(_needs(name)) from exc

@@ -39,6 +39,21 @@ Binding an empirical policy does not give it a population-risk guarantee.
 The risk-controlled objective retains its existing exact-binomial method,
 sample-size requirements, and independence assumptions.
 
+All three objectives reject the entire dataset before model loading if any
+record declares `meta.evaluation_role: "development_regression"`, even if its
+review is approved. A non-null `meta.review` must be exactly `"approved"`;
+pending, flagged, unknown and malformed review states reject. Records are not
+silently filtered. Rejection exits 2 with redacted diagnostics and preserves any
+existing output. A producer lacking this shared admission guard is incompatible;
+there is no fallback to older calibration behavior.
+
+Missing/null review remains permitted for legacy records, not treated as proof
+of approval. Synthetic data is not universally forbidden. Removing or falsifying
+metadata bypasses this declaration check; independence, representative sampling,
+label accuracy and authorization still require separate review. The underlying
+array-only numerical API cannot inspect metadata. See the producer's
+[record-admission and statistical limits](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/RISK_CONTROL.md).
+
 ## Deploy trusted policy bytes
 
 ```bash

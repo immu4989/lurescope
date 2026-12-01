@@ -265,7 +265,9 @@ def test_environment_config_is_snapshotted_at_construction(monkeypatch):
 def test_actual_application_startup_uses_and_validates_configuration(valid):
     result = subprocess.run([sys.executable, '-c',
         'import json; from lurescope.app import app; '
-        'print(json.dumps(app.user_middleware[0].kwargs))'], capture_output=True, text=True,
+        'from lurescope.http_boundary import RequestBodyLimit; '
+        'print(json.dumps(next(m.kwargs for m in app.user_middleware '
+        'if m.cls is RequestBodyLimit)))'], capture_output=True, text=True,
         timeout=10, env={**os.environ,
                          'LURESCOPE_HTTP_MAX_IN_FLIGHT': '2' if valid else 'PRIVATE_BAD',
                          'LURESCOPE_HTTP_BODY_TIMEOUT_SECONDS': '1.5'})
@@ -452,11 +454,11 @@ def test_real_uvicorn_recovers_after_partial_upload_and_saturation(loop, monkeyp
                 time.sleep(.01)
             assert server.started and not failures
             with socket.create_connection(address, timeout=2) as slow:
-                slow.sendall(b'POST /score HTTP/1.1\r\nHost: local\r\nContent-Length: 80\r\n'
+                slow.sendall(b'POST /score HTTP/1.1\r\nHost: localhost\r\nContent-Length: 80\r\n'
                              b'Content-Type: application/json\r\n\r\n{"text":"PRIVATE_PARTIAL')
                 assert reading.wait(1)
                 with socket.create_connection(address, timeout=2) as busy:
-                    busy.sendall(b'GET /health HTTP/1.1\r\nHost: local\r\n\r\n')
+                    busy.sendall(b'GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n')
                     response = http.client.HTTPResponse(busy)
                     response.begin()
                     assert response.status == 503
@@ -471,7 +473,8 @@ def test_real_uvicorn_recovers_after_partial_upload_and_saturation(loop, monkeyp
                 assert slow.recv(1) == b''
                 assert routed == []
             with socket.create_connection(address, timeout=2) as healthy:
-                healthy.sendall(b'GET /health HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n')
+                healthy.sendall(b'GET /health HTTP/1.1\r\nHost: localhost\r\n'
+                                b'Connection: close\r\n\r\n')
                 response = http.client.HTTPResponse(healthy)
                 response.begin()
                 assert response.status == 200

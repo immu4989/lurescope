@@ -1,0 +1,449 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/immu4989/lurescope/spec/label-comparison/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schema_version",
+    "state",
+    "source_sha256",
+    "cohort",
+    "review_logs",
+    "coverage",
+    "comparison",
+    "limitations"
+  ],
+  "properties": {
+    "schema": {
+      "const": "https://github.com/immu4989/lurescope/spec/label-comparison/v1"
+    },
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "state": {
+      "enum": [
+        "not_evaluable",
+        "incomplete",
+        "needs_adjudication",
+        "concordant"
+      ]
+    },
+    "source_sha256": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "summary",
+        "manifest",
+        "first_review",
+        "second_review"
+      ],
+      "properties": {
+        "run": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "summary": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "manifest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "first_review": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "second_review": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "cohort": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "processed",
+        "failed",
+        "unique_inputs"
+      ],
+      "properties": {
+        "processed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "unique_inputs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      }
+    },
+    "review_logs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first",
+        "second",
+        "identical_bytes"
+      ],
+      "properties": {
+        "first": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "events",
+            "revisions"
+          ],
+          "properties": {
+            "events": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "revisions": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          }
+        },
+        "second": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "events",
+            "revisions"
+          ],
+          "properties": {
+            "events": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            },
+            "revisions": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000
+            }
+          }
+        },
+        "identical_bytes": {
+          "type": "boolean"
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first_reviewed",
+        "second_reviewed",
+        "both_reviewed",
+        "only_first",
+        "only_second",
+        "neither"
+      ],
+      "properties": {
+        "first_reviewed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "second_reviewed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "both_reviewed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "only_first": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "only_second": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "neither": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "comparison": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "matrix",
+        "matrix_rows",
+        "matrix_columns",
+        "binary_pairs",
+        "binary_disagreements",
+        "pairs_with_uncertainty",
+        "matching_label_fraction",
+        "matching_binary_label_fraction",
+        "cases_missing_review",
+        "cases_requiring_review"
+      ],
+      "properties": {
+        "matrix": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fraud",
+            "benign",
+            "uncertain",
+            "missing"
+          ],
+          "properties": {
+            "fraud": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fraud",
+                "benign",
+                "uncertain",
+                "missing"
+              ],
+              "properties": {
+                "fraud": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "benign": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "uncertain": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "missing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              }
+            },
+            "benign": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fraud",
+                "benign",
+                "uncertain",
+                "missing"
+              ],
+              "properties": {
+                "fraud": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "benign": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "uncertain": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "missing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              }
+            },
+            "uncertain": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fraud",
+                "benign",
+                "uncertain",
+                "missing"
+              ],
+              "properties": {
+                "fraud": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "benign": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "uncertain": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "missing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              }
+            },
+            "missing": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fraud",
+                "benign",
+                "uncertain",
+                "missing"
+              ],
+              "properties": {
+                "fraud": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "benign": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "uncertain": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                },
+                "missing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000
+                }
+              }
+            }
+          }
+        },
+        "matrix_rows": {
+          "const": "first_review"
+        },
+        "matrix_columns": {
+          "const": "second_review"
+        },
+        "binary_pairs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "binary_disagreements": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "pairs_with_uncertainty": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "matching_label_fraction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "numerator",
+            "denominator",
+            "value"
+          ],
+          "properties": {
+            "numerator": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "value": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "matching_binary_label_fraction": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "numerator",
+            "denominator",
+            "value"
+          ],
+          "properties": {
+            "numerator": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "value": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "cases_missing_review": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        },
+        "cases_requiring_review": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000
+        }
+      }
+    },
+    "limitations": {
+      "const": [
+        "matching_labels_do_not_establish_correctness",
+        "reviewer_identity_independence_and_blinding_not_verified",
+        "latest_revision_is_physical_log_order_not_authenticated_time",
+        "hashes_do_not_authenticate_sources_or_preregistration",
+        "no_automatic_adjudication_or_changes_to_pilot_labels",
+        "case_ids_and_small_aggregate_counts_remain_sensitive",
+        "no_population_inference_or_deployment_approval"
+      ]
+    }
+  }
+}

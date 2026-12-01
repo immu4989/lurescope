@@ -40,6 +40,15 @@ or changed population can all prevent a meaningful conclusion.
 Use a risk-controlled LureBench decision policy when one is available. The plan
 then binds its exact bytes, detector, threshold, and policy identity:
 
+Unreleased source hardening reads and validates one bounded policy buffer
+(64 KiB maximum) before creating a monitor. A v3 policy's model-artifact digest
+must match the selected local artifact. Legacy IDs remain names, not proof of
+artifact or runtime identity. A zero policy FPR target is not silently replaced
+with the default 1% target: the monitor's supported positive risk range rejects
+it unless the operator explicitly supplies a supported `--fpr-limit` for a new
+plan. This does not retroactively authenticate old monitoring plans or establish
+that submitted counts came from the declared deployment.
+
 ```bash
 lurescope monitor init \
   --out ./agency-lurewatch \

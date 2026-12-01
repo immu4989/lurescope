@@ -11,6 +11,31 @@ narrower question:
 The workflow is offline. The gate reads only a privacy-minimized Shadow Inbox bundle
 and writes aggregate JSON and Markdown. It never connects to a mailbox or provider.
 
+### Evidence admission and replay boundaries
+
+Plan and gate readers use bounded regular-file reads, rejecting direct symlinks,
+symlinked immediate parents, and observed file changes during the read. JSON must
+be UTF-8 with unique keys, finite numeric literals, and valid Unicode scalars;
+nesting is limited to 128 containers, unquoted tokens to 4,096 characters, and
+each JSON document to 1,000,000 nodes. Domain schemas apply afterward. Versions
+and counts must be integers, not booleans or floating-point substitutes.
+
+Replaying a saved gate checks its complete reconstructed result, including JSON
+types. Object-key ordering and whitespace may differ; replacing `true` with `1`
+or an integer count with a float is not a matching result. The saved generation
+timestamp must be valid and cannot predate the run, but is not trusted time.
+
+The Shadow manifest's summary digest is checked against the exact parsed bytes.
+Plan fingerprints and gate construction likewise parse and hash one plan buffer;
+assurance/SCuBA plan verification uses the same byte-binding rule. Gate publication
+and supplied-plan replay check that evaluation retained the supplied plan digest.
+Pilot evaluation also checks plan, manifest, and label digests before and after
+evaluation. These are local consistency checks, **not authentication or an atomic
+multi-file snapshot**. Use an access-controlled, quiescent bundle with trusted
+ancestors; do not allow concurrent label or file writers during evaluation.
+Stricter admission can reject previously tolerated malformed v1 inputs without
+changing producer-generated v1 artifacts, their bytes, or the statistical rules.
+
 ## Verify the machinery before designing a real pilot
 
 From a source checkout, run the locked synthetic Golden Pilot:
@@ -134,6 +159,22 @@ Exit codes are designed for automation:
 | `0` | `pass`: all evidence and acceptance checks passed |
 | `1` | `insufficient_evidence` or `fail`: do not promote the control |
 | `2` | invalid/tampered artifact, post-run plan, control mismatch, or operational error |
+
+### Verify without refreshing evidence (unreleased)
+
+```bash
+lurescope shadow verify-gate ./shadow-pilot --plan ./retained-pilot-plan.json
+```
+
+This command reconstructs the saved gate from the current manifest and analyst
+log, compares every field with JSON types preserved, and checks that the bundle's
+plan bytes exactly match the supplied plan. It does **not** rewrite the gate,
+Markdown report, plan, manifest, or labels, even when verification fails. Missing
+or stale gates return `2` rather than being silently created or repaired.
+The exit codes above apply: a faithfully reproduced failing/insufficient gate
+returns `1`, not `0`. Keep the independently approved plan outside the bundle and
+protect its integrity; a matching local copy does not prove preregistration,
+source authenticity, label quality, or authorization to deploy.
 
 ## Decision logic
 

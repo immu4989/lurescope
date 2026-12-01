@@ -16,6 +16,10 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 ![License](https://img.shields.io/badge/license-Apache_2.0-2a78d6)
 ![Python](https://img.shields.io/badge/python-3.11%2B-1baf7a)
 ![API](https://img.shields.io/badge/API-FastAPI-009485)
+
+<details>
+<summary>Advanced evidence profiles</summary>
+
 ![LureInvariant](https://img.shields.io/badge/LureInvariant-signed_before_·_after_evidence-7b61ff)
 ![LureRange](https://img.shields.io/badge/LureRange-independent_signed_conformance-7b61ff)
 ![Runtime evidence](https://img.shields.io/badge/runtime-receipts_×_sensors_×_DSSE-7b61ff)
@@ -27,13 +31,21 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 ![LureBOM Twin](https://img.shields.io/badge/LureBOM_Twin-source--byte_semantic_parity-7b61ff)
 ![LureChannel](https://img.shields.io/badge/LureChannel-independent_noninterference_evidence-7b61ff)
 ![LureMandate](https://img.shields.io/badge/LureMandate-independent_transaction_authority-7b61ff)
+
+</details>
+
 [![Code of Conduct](https://img.shields.io/badge/code%20of%20conduct-Contributor%20Covenant-5c6470)](CODE_OF_CONDUCT.md)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21631787.svg)](https://doi.org/10.5281/zenodo.21631787)
 
 **[Open private browser lab →](https://immu4989.github.io/lurescope/)** ·
 **[Run full local API →](#quickstart)** ·
 **[Review unreleased hardening and migration →](docs/HARDENING_MIGRATION.md)** ·
-[Local verification on 12 October 2026](docs/VERIFICATION_2026_10_12.md) ·
+[**Bring your own detector results →**](docs/EXTERNAL_PREDICTIONS.md)
+
+<details>
+<summary>All evidence workflows and technical documentation</summary>
+
+[Latest local verification](docs/VERIFICATION_2026_11_30.md) ·
 **[Run one-command operational pilot →](docs/OPERATIONAL_PILOT.md)** ·
 **[Pilot an exported inbox →](#shadow-inbox-measure-before-enforcement)** ·
 **[Compare Defender offline →](docs/MICROSOFT_DEFENDER_OFFLINE.md)** ·
@@ -63,9 +75,35 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 **[Build a witnessed agent-assurance portfolio →](docs/AGENT_ASSURANCE_PORTFOLIO.md)** ·
 **[View web UI source →](lurescope/static/index.html)**
 
+</details>
+
 </div>
 
 ---
+
+## Start with your problem
+
+| What you need | Start here |
+|---|---|
+| Explore how a fraud detector responds to message changes | [Open the private browser lab](https://immu4989.github.io/lurescope/) |
+| Triage a saved suspicious email locally | [Five-minute reported-email workflow](docs/FIVE_MINUTE_WORKFLOW.md) |
+| Inspect your own detector's imported results and paired comparisons | [External predictions walkthrough](docs/EXTERNAL_PREDICTIONS.md) **(unreleased)** |
+| Recheck the bundled detector on synthetic development cases without API keys | [Private local regression scoring and replay](docs/EXTERNAL_PREDICTIONS.md#score-the-bundled-detector-locally-unreleased) **(unreleased)** |
+| Evaluate an inbox before enabling enforcement | [Shadow Inbox](#shadow-inbox-measure-before-enforcement) |
+| Check missing, uncertain and conflicting human reviews | [Two-reviewer comparison and private adjudication queue](docs/LABEL_REVIEW.md) **(unreleased)** |
+| Run a reproducible, synthetic operational pilot | [One-command pilot and its limits](docs/OPERATIONAL_PILOT.md) |
+| Plan an agency or independent organizational evaluation | [Evaluation path, evidence gates, and remaining gaps](docs/AGENCY_EVALUATION.md) |
+| Review declared software dependencies and their relationships | [Checked lockfile SBOM projection and limits](docs/LOCK_SBOM.md) **(unreleased)** |
+| Verify built wheel contents before installation | [Integrity gate, exact source checks and limitations](docs/WHEEL_INTEGRITY.md) **(unreleased)** |
+| Build with a reviewed toolchain inventory | [Hash-pinned build environment and offline wheelhouse](docs/BUILD_ENVIRONMENT.md) **(unreleased)** |
+| Audit runtime and build dependencies separately | [Exact advisory coverage and retained diagnostics](docs/DEPENDENCY_AUDIT.md) **(unreleased)** |
+
+New source-branch features are **not yet in PyPI 0.11.0 or necessarily the hosted
+lab**. Evidence inspection is not certification or a guarantee of safety.
+
+[Portable offline core checks](docs/PORTABLE_CORE.md) separately exercise installed
+JSON and bounded-file intake. The configured Linux/macOS/Windows matrix is not a
+full-service support or Windows private-permission claim.
 
 ```bash
 python -m pip install lurescope
@@ -76,6 +114,9 @@ python -m pip install lurescope
 `.eml` to privacy-minimized LureProof and offline Splunk/Sentinel payloads.
 
 Most fraud-scoring demos stop at "is this phishing? — 94%." That number is the easy part, and it hides the two questions that actually decide whether a detector survives production: **does it still fire when an attacker perturbs the message, and can a defense you'd actually deploy get the catch back?** LureScope answers all three. Paste a message, get a fraud score, apply an attack a real fraudster would run (`homoglyph`, `leet`, paraphrase), then flip on input normalization and see whether the detector recovers — or whether the attack was never typographic to begin with.
+
+<details>
+<summary>Advanced agent-assurance capabilities, examples and claims boundaries</summary>
 
 > **New — prove that an authorization decision matched the observed effect.**
 > [Runtime mediation evidence](docs/RUNTIME_MEDIATION_EVIDENCE.md) independently
@@ -498,6 +539,8 @@ lurescope monitor append ./agency-lurewatch --batch-id 2026-W35 \
 lurescope monitor verify ./agency-lurewatch
 ```
 
+</details>
+
 ## Shadow Inbox: measure before enforcement
 
 Evaluate an exported `.eml` directory, Maildir, or mbox without connecting to a
@@ -903,6 +946,11 @@ lurescope
 For a contributor checkout, clone the repository and install the development
 extras with `python -m pip install -e ".[dev]"`.
 
+**Unreleased source-branch readiness:** run `lurescope check-compatibility` before
+evaluating new capabilities. The current public producer pin does not contain all
+source-branch changes; a paired checkout passing tests is not a release-ready
+installation. See the [offline capability gate and coordinated release procedure](docs/PRODUCER_COMPATIBILITY.md).
+
 Keep that terminal running, then open the
 **[full local web lab](http://127.0.0.1:8000)**. The local HTML page is
 API-backed, so opening `lurescope/static/index.html` directly with a `file://`
@@ -960,6 +1008,10 @@ a zero-call budget until explicitly enabled. Follow the
 posture at `GET /security`.
 
 ## API
+
+Private operators can enable [authenticated, fixed-label HTTP metrics](docs/HTTP_METRICS.md)
+to observe service errors and latency without exporting message text. This
+source-branch feature is off by default and is not a model-accuracy or audit log.
 
 | Method | Path | Purpose |
 |---|---|---|

@@ -220,6 +220,15 @@ def _validate_policy(policy: DecisionPolicy) -> None:
 
     empirical = control.false_positives / control.validation_negatives
     empirical_recall = policy.validation_true_positives / validation_positives
+    if control.confidence <= .5:
+        from .compatibility import require_small_tail_bounds
+
+        try:
+            require_small_tail_bounds(clopper_pearson_upper)
+        except Exception as exc:
+            raise ValueError(
+                "policy bound requires a compatible small-tail numerical backend"
+            ) from exc
     expected_p = binomial_cdf(
         control.false_positives, control.validation_negatives, policy.target_fpr
     )
@@ -270,15 +279,23 @@ def _parse_policy(raw: bytes) -> DecisionPolicy:
 
 def load_policy(path: str, *, expected_sha256: Optional[str] = None) -> DecisionPolicy:
     """Validate current bytes; optionally bind them to an externally trusted pin."""
+    return load_policy_with_digest(path, expected_sha256=expected_sha256)[0]
+
+
+def load_policy_with_digest(
+    path: str, *, expected_sha256: Optional[str] = None,
+) -> tuple[DecisionPolicy, str]:
+    """Validate and fingerprint one bounded captured buffer, without a second read."""
     if expected_sha256 is not None and (
         not isinstance(expected_sha256, str) or not _SHA256.fullmatch(expected_sha256)
     ):
         raise ValueError("policy pin must be a lowercase SHA-256 digest")
     raw = read_regular_file(Path(path), maximum=MAX_POLICY_BYTES, label="decision policy")
-    if expected_sha256 is not None and hashlib.sha256(raw).hexdigest() != expected_sha256:
+    digest = hashlib.sha256(raw).hexdigest()
+    if expected_sha256 is not None and digest != expected_sha256:
         raise ValueError("decision policy digest mismatch")
     # Cache expensive count/bound consistency checks by exact content, not path.
-    return _parse_policy(raw)
+    return _parse_policy(raw), digest
 
 
 def configured_policy() -> Optional[DecisionPolicy]:

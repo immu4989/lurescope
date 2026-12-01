@@ -162,6 +162,16 @@ def test_correlatable_profile_is_explicit_opt_in():
     }
 
 
+@pytest.mark.parametrize("risk_tier", ["low", "review"])
+def test_proof_rejects_downgraded_flagged_assessment(risk_tier):
+    proof = _statement(threshold=0.0)
+    assert proof["predicate"]["resilience"]["clean_flagged"] is True
+    proof["predicate"]["assessment"]["risk_tier"] = risk_tier
+    result = verify_proof(proof)
+    assert result["valid"] is False
+    assert any("risk_tier" in error for error in result["errors"])
+
+
 def test_schema_rejects_unknown_fields_and_inconsistent_counters():
     proof = _statement()
     proof["predicate"]["assessment"]["surprise"] = True

@@ -48,6 +48,88 @@ def _keypair() -> tuple[bytes, bytes]:
     return private, public
 
 
+def _monitor_policy(tmp_path, *, bound=False, artifact=None):
+    from types import SimpleNamespace
+
+    from policy_fixtures import write_policy
+
+    from lurescope.pilot import detector_artifact_sha256
+
+    actual = artifact or detector_artifact_sha256("tfidf-logreg")
+    source = tmp_path / "policy.json"
+    policy = write_policy(source, artifact=actual if bound else None)
+    return source, SimpleNamespace(**policy)
+
+
+def test_monitor_policy_hash_and_semantics_come_from_same_read(tmp_path, monkeypatch):
+    source, policy = _monitor_policy(tmp_path)
+    original = source.read_bytes()
+    read_bytes = Path.read_bytes
+
+    def replace_after_path_read(path):
+        raw = read_bytes(path)
+        if path == source:
+            changed = json.loads(raw)
+            changed["threshold"] = .987
+            path.write_text(json.dumps(changed))
+        return raw
+
+    monkeypatch.setattr(Path, "read_bytes", replace_after_path_read)
+    target = tmp_path / "monitor"
+    assert main(["monitor", "init", "--policy", str(source), "--out", str(target)]) == 0
+    plan = json.loads((target / PLAN_FILE).read_text())
+    assert plan["control"]["policy_sha256"] == hashlib.sha256(original).hexdigest()
+    assert plan["control"]["threshold"] == policy.threshold
+
+
+def test_monitor_rejects_policy_for_another_bound_artifact(tmp_path):
+    source, _ = _monitor_policy(tmp_path, bound=True, artifact="f" * 64)
+    target = tmp_path / "monitor"
+    assert main(["monitor", "init", "--policy", str(source), "--out", str(target)]) == 2
+    assert not target.exists()
+
+
+def test_monitor_does_not_silently_relax_a_zero_policy_risk_target(tmp_path):
+    source, _ = _monitor_policy(tmp_path)
+    value = json.loads(source.read_text())
+    value["target_fpr"] = 0.0
+    source.write_text(json.dumps(value))
+    target = tmp_path / "monitor"
+    assert main(["monitor", "init", "--policy", str(source), "--out", str(target)]) == 2
+    assert not target.exists()
+
+
+def test_monitor_policy_is_bounded_before_reading_all_bytes(tmp_path, monkeypatch):
+    from lurescope.policy import MAX_POLICY_BYTES
+
+    source = tmp_path / "oversized-policy.json"
+    source.write_bytes(b" " * (MAX_POLICY_BYTES + 1))
+    original = Path.read_bytes
+
+    def forbidden_unbounded_read(path):
+        if path == source:
+            pytest.fail("monitor attempted unbounded policy read")
+        return original(path)
+
+    monkeypatch.setattr(Path, "read_bytes", forbidden_unbounded_read)
+    target = tmp_path / "monitor"
+    assert main(["monitor", "init", "--policy", str(source), "--out", str(target)]) == 2
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("bound", [False, True])
+def test_monitor_accepts_matching_policy_and_records_exact_bytes(tmp_path, bound):
+    source, policy = _monitor_policy(tmp_path, bound=bound)
+    original = source.read_bytes()
+    target = tmp_path / "monitor"
+    assert main(["monitor", "init", "--policy", str(source), "--out", str(target)]) == 0
+    assert verify_monitor_bundle(target)["valid"] is True
+    plan = json.loads((target / PLAN_FILE).read_text())
+    assert plan["control"]["policy_sha256"] == hashlib.sha256(original).hexdigest()
+    assert plan["control"]["policy_id"] == policy.policy_id
+    assert plan["control"]["threshold"] == policy.threshold
+
+
 def _create(path: Path, *, public_key: bytes | None = None):
     return create_monitor_bundle(
         path,

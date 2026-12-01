@@ -3,6 +3,38 @@
 These changes are **unreleased**, not part of published PyPI 0.11.0. No production
 deployment or paid-provider experiment is implied by the offline verification.
 
+## HTTP hostname and browser-origin migration
+
+Source builds now reject unconfigured Host headers before consuming uploads.
+Defaults are `localhost`, `127.0.0.1` and `[::1]`. Set
+`LURESCOPE_HTTP_ALLOWED_HOSTS` to exact approved deployment/health-check hostnames
+before restarting a non-loopback service. No wildcard bypass is supported.
+The listen address is separate; `--host 0.0.0.0` does not admit arbitrary Host names.
+Review proxy Host/scheme handling and any explicit additional
+`LURESCOPE_HTTP_TRUSTED_ORIGINS`. These controls neither add CORS permissions nor
+replace public-mode authentication. API responses now require `no-store`;
+static asset cache behavior is retained. See the
+[deployment boundary and limitations](PUBLIC_DEPLOYMENT.md#host-browser-origin-and-response-cache-boundary).
+Existing published/digest-pinned images are unchanged until rebuilt and deployed.
+
+## Pilot and shared evaluation evidence
+
+Pilot/Shadow and assurance intake now rejects ambiguous JSON, coerced booleans or
+counts, invalid Unicode/numbers and oversized structures. Policy attachments must
+match the plan's detector, threshold and bound model artifact, not just its ID.
+Operational replay reconstructs complete LureEval/OSCAL claims and rejects
+cross-pilot substitutions even when their own signatures and file hashes are
+valid. Preserve rejected historical inputs for review; do not silently normalize
+or re-sign them to make them pass.
+
+Use `lurescope shadow verify-gate BUNDLE --plan RETAINED_PLAN` for **read-only**
+gate reconstruction. The existing `shadow gate` command still refreshes artifacts.
+Exit `1` means a reproduced failing/insufficient gate; exit `2` means missing,
+stale, invalid or inaccessible evidence. Browser summaries are explicitly
+unverified claims. See [agency evaluation boundaries](AGENCY_EVALUATION.md),
+[Pilot Gate](PILOT_GATE.md), [LureEval](LUREEVAL.md), and the
+[local verification record](VERIFICATION_2026_11_19.md).
+
 ## Cross-model cache migration
 
 The research script rejects legacy flat caches rather than silently reusing them
@@ -146,6 +178,23 @@ permissions on unrelated files or publish keys. Only an omitted key option means
 unsigned output; an explicitly empty path is an error. Direct Python byte-input
 signing APIs cannot inspect the permissions of a file they were not given.
 
+CLI public-key inputs now share bounded regular-file admission (64 KiB), including
+key fingerprinting, monitor/boundary setup, receipt verification, registry keys
+and multi-key witness commands. Public keys may remain mode `0644`; owner-only
+permissions are required for **private** keys, not public verification material.
+Symlinks, immediate symlink parents, empty files, devices/FIFOs, observed changes
+and oversized files are refused. Provision a trusted regular-file copy explicitly;
+do not weaken the check or assume a nearby key is a trusted issuer. The
+`attest commit-external-parameters` JSON file uses the existing 4 MiB evidence
+reader before parsing instead of an unbounded read. Trusted ancestors and
+quiescent local inputs are still assumed.
+
+Monitoring setup now validates and hashes one captured policy buffer and rejects
+v3 policies bound to another local model artifact. It no longer silently turns
+a zero policy FPR target into 1%; review the supported monitoring range and
+explicitly declare a new plan if a different positive target is intended. Existing
+plans and checkpoints are not rewritten. See [monitor setup](ANYTIME_MONITORING.md).
+
 Detector abstentions and invalid/non-finite scores no longer become zero-risk
 benign results. Score/triage/proof calls fail without issuing a decision or proof.
 Provider exception content is redacted from HTTP error responses. Clients should
@@ -201,6 +250,62 @@ prefix, never a successful assessment of the truncated content. Standard input
 has a byte bound but no filesystem identity guarantee.
 
 ## Email scoring coverage
+
+### Authentication header assertions (unreleased)
+
+Python triage and the local browser preview no longer substring-search joined
+`Authentication-Results` headers. That search incorrectly treated `spf=fail`
+inside comments or quoted reason/property values as a result, and missed valid
+spacing, comments around `=`, and version-1 method syntax. Each header is now
+interpreted separately with bounded comment/quote-aware clause splitting. A
+later pass assertion cannot erase a failure assertion from another header.
+
+The conservative subset accepts an authentication-service token/quoted value,
+implicit or explicit version 1, `none`, method/result keywords, optional method
+version 1, one leading reason and property assignments. Comments, folded
+whitespace, quoted escapes and quoted local parts are supported. Only literal
+`fail` results for `spf`, `dkim` and `dmarc` emit the existing medium-severity
+`email_authentication_failed` cue. Other methods/results are not reclassified as
+failures or interpreted as proof of success; result registries are not validated.
+
+Malformed or unsupported syntax, unsupported versions and helper work-budget
+excesses produce `authentication_results_uninterpreted`, a medium inspection-gap
+cue. A partially interpretable header contributes no method-failure assertions,
+while independently valid headers can still contribute theirs. Existing whole
+email/header safety limits may reject an input earlier. A benign content score
+does not erase the cue. No raw header/service identifier enters the new cue or
+minimized proof; existing historical proofs are not rescored.
+
+This is **not a full RFC validator, SPF/DKIM/DMARC verifier, or trust configuration**.
+There are no DNS queries, signature checks, gateway allowlists or sender-verification
+claims. An attacker can forge these headers. Even a correctly parsed pass assertion
+never lowers model/context risk. [RFC 8601](https://www.rfc-editor.org/rfc/rfc8601.html)
+defines comments/quoted values separately from result clauses and requires a
+trust relationship for a consumer to rely on assertions. That relationship cannot
+be established from an uploaded email file or an `authserv-id` string alone.
+
+The helper bounds are 1,024 headers, 16,384 Unicode characters per header,
+262,144 total characters and 32 comment levels, additional to existing raw byte
+bounds. Python and browser share 43 finite conformance vectors; this does not
+prove complete parser equivalence. Unsupported but legitimate formats may add
+review workload. Review such cases in a controlled pilot before operational use;
+do not present syntax interpretation as an authentication failure finding.
+
+### Body and structural coverage
+
+Stored proofs and inbox manifests now reject a risk tier below their own score
+and context claims. At/above threshold or with `executable_attachment`, the tier
+must be `high`. Any other evidence code, including an unknown future cue, or a
+score at/above `0.6 * threshold` requires at least `review`. Higher tiers are
+allowed; this is a lower-bound check, not a reconstruction of a complete triage
+decision. The existing 0.6 review-band heuristic is not a calibrated probability
+of operational harm. Floating-point equality follows the scorer without rounding.
+
+Previously accepted contradictory artifacts can now fail verification or any of
+the six inbox exports, even when correctly signed. Retain the original evidence
+and investigate its producer; verification does not silently rewrite, repair or
+rescore it. No format version changes, new sender authentication, proof of model
+execution, incident confirmation or production-readiness claim is implied.
 
 Python triage now reports incomplete inspection separately from its content label.
 Unsupported inline body formats, embedded bodies, undecodable text, parser

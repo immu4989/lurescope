@@ -131,6 +131,9 @@ def test_scuba_import_is_reconciled_minimized_and_offline(monkeypatch):
     boolean_version["schema_version"] = True
     with pytest.raises(ValueError, match="schema identifier"):
         validate_scuba_evidence(boolean_version)
+    boolean_version["schema_version"] = 1.0
+    with pytest.raises(ValueError, match="schema identifier"):
+        validate_scuba_evidence(boolean_version)
     boolean_count = json.loads(json.dumps(evidence))
     boolean_count["summary"]["products"][0]["counts"]["Failures"] = True
     with pytest.raises(ValueError, match="non-negative integer"):
@@ -286,7 +289,7 @@ def test_import_rejects_contract_drift_and_inconsistent_summary(tmp_path):
     )
     duplicate_path = tmp_path / "duplicate-key.json"
     duplicate_path.write_text(duplicate_key, encoding="utf-8")
-    with pytest.raises(ValueError, match="duplicate JSON object key"):
+    with pytest.raises(ValueError, match="duplicate JSON key"):
         ingest_scuba_report(duplicate_path)
 
     nonstandard_number = SCUBA_FIXTURE.read_text(encoding="utf-8").replace(
@@ -294,7 +297,7 @@ def test_import_rejects_contract_drift_and_inconsistent_summary(tmp_path):
     )
     nonstandard_path = tmp_path / "nan.json"
     nonstandard_path.write_text(nonstandard_number, encoding="utf-8")
-    with pytest.raises(ValueError, match="non-standard JSON numeric constant"):
+    with pytest.raises(ValueError, match="non-standard JSON constant"):
         ingest_scuba_report(nonstandard_path)
 
     invalid_products = _load_source()

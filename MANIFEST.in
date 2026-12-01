@@ -4,6 +4,8 @@ include CITATION.cff
 include CODE_OF_CONDUCT.md
 include SECURITY.md
 include uv.lock
+include build-requirements.in
+include build-requirements.txt
 include scripts/run_golden_pilot.py
 include scripts/check_mandate_wheel.py
 include scripts/check_installed_mandate.py
@@ -18,6 +20,8 @@ include scripts/check_browser_sdist.py
 include space/model.json
 recursive-include tests *.cjs
 include tests/fixtures/cluster-uncertainty.json
+include tests/fixtures/prediction-import.json
+include tests/fixtures/authentication-results.json
 include tests/producer-contract.json
 include tests/PRODUCER_CONTRACT.md
 recursive-include docs *.md

@@ -29,6 +29,7 @@ def main(argv=None) -> int:
             calibration_metrics,
             validate_calibration_configuration,
             validate_calibration_population,
+            validate_calibration_records,
             validate_risk_control_groups,
         )
         from lurebench.harness import collect_scores
@@ -40,6 +41,7 @@ def main(argv=None) -> int:
         validate_calibration_configuration(args.objective, args.target_fpr, args.confidence,
                                            args.threshold_grid_size, args.bins)
         records = load_jsonl(args.validation)
+        validate_calibration_records(records)
         ids, labels = [r.id for r in records], [r.label for r in records]
         validate_calibration_population(
             ids, labels, args.objective, args.target_fpr, args.confidence,

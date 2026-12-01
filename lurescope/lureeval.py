@@ -21,8 +21,9 @@ from lurebench.receipts import (
 
 from . import __version__
 from .defender import load_defender_import
-from .pilot import load_pilot_gate, load_pilot_plan, write_pilot_gate
-from .policy import load_policy
+from .json_limits import strict_json_loads
+from .pilot import MAX_PILOT_PLAN_BYTES, load_pilot_gate, parse_pilot_plan, write_pilot_gate
+from .policy import MAX_POLICY_BYTES, load_policy
 from .shadow import build_shadow_report, load_shadow_run
 
 MAX_RECEIPT_BYTES = 8 * 1024 * 1024
@@ -65,11 +66,20 @@ def _control(plan: Mapping[str, Any], policy_path: Optional[Path]) -> Dict[str, 
             raise ValueError(
                 "the registered plan uses a policy_id; --policy is required to bind its bytes"
             )
-        policy_bytes = _read_regular(Path(policy_path), 512 * 1024)
-        policy = load_policy(str(Path(policy_path).resolve()))
+        policy_bytes = _read_regular(Path(policy_path), MAX_POLICY_BYTES)
+        policy_sha256 = hashlib.sha256(policy_bytes).hexdigest()
+        # The loader validates only bytes matching the buffer committed below.
+        # A policy ID alone is not a content identity for legacy policy versions.
+        policy = load_policy(
+            str(Path(policy_path).absolute()), expected_sha256=policy_sha256,
+        )
         if policy.policy_id != policy_id:
             raise ValueError("--policy policy_id does not match the registered Pilot Gate plan")
-        policy_sha256 = hashlib.sha256(policy_bytes).hexdigest()
+        if policy.detector != registered["detector"] or policy.threshold != registered["threshold"]:
+            raise ValueError("--policy control does not match the registered Pilot Gate plan")
+        if (policy.detector_binding is not None and
+                policy.detector_binding.artifact_sha256 != registered["detector_artifact_sha256"]):
+            raise ValueError("--policy artifact does not match the registered Pilot Gate plan")
         if not _POLICY_DIGEST.fullmatch(policy_sha256):  # defensive invariant
             raise RuntimeError("internal error: invalid policy digest")
     elif policy_path is not None:
@@ -100,23 +110,22 @@ def _slices(report: Mapping[str, Any], source_type: str, minimum: int) -> Tuple[
     return published, suppressed
 
 
-def create_lureeval_receipt(
+def build_lureeval_statement(
     bundle: Path,
-    output_path: Path,
     *,
     sampling: str = "consecutive_sample",
     minimum_slice_count: int = 20,
     issuer: Optional[str] = None,
     policy_path: Optional[Path] = None,
-    signing_key_pem: Optional[bytes] = None,
     receipt_id: Optional[str] = None,
     generated_at: Optional[str] = None,
-    refresh_gate: bool = True,
+    refresh_gate: bool = False,
 ) -> Dict[str, Any]:
-    """Create a receipt from a semantically current gate, refreshing it by default."""
+    """Reconstruct an unsigned statement without changing the bundle by default."""
     bundle = Path(bundle)
     plan_path = bundle / "pilot-plan.json"
-    plan = load_pilot_plan(plan_path)
+    plan_bytes = _read_regular(plan_path, MAX_PILOT_PLAN_BYTES)
+    plan = parse_pilot_plan(plan_bytes)
     gate = (
         write_pilot_gate(bundle, plan_path)
         if refresh_gate
@@ -130,8 +139,12 @@ def create_lureeval_receipt(
     gate_path = bundle / "pilot-gate.json"
     manifest_sha256 = hashlib.sha256(_read_regular(manifest_path, 8 * 1024 * 1024)).hexdigest()
     labels_sha256 = hashlib.sha256(_read_regular(labels_path, 4 * 1024 * 1024)).hexdigest()
-    plan_sha256 = hashlib.sha256(_read_regular(plan_path, 512 * 1024)).hexdigest()
-    gate_sha256 = hashlib.sha256(_read_regular(gate_path, 2 * 1024 * 1024)).hexdigest()
+    plan_sha256 = hashlib.sha256(plan_bytes).hexdigest()
+    gate_bytes = _read_regular(gate_path, 2 * 1024 * 1024)
+    gate_sha256 = hashlib.sha256(gate_bytes).hexdigest()
+    if (gate["plan_binding"]["sha256"] != plan_sha256
+            or canonical_json(strict_json_loads(gate_bytes)) != canonical_json(gate)):
+        raise RuntimeError("Pilot Gate or registered plan changed during receipt construction")
     if gate["run_binding"] != {
         "generated_at": run["generated_at"],
         "manifest_sha256": manifest_sha256,
@@ -220,6 +233,28 @@ def create_lureeval_receipt(
             {"name": "microsoft-defender-import", "digest": {"sha256": defender_digest}}
         )
         validate_receipt_statement(statement)
+    return statement
+
+
+def create_lureeval_receipt(
+    bundle: Path,
+    output_path: Path,
+    *,
+    sampling: str = "consecutive_sample",
+    minimum_slice_count: int = 20,
+    issuer: Optional[str] = None,
+    policy_path: Optional[Path] = None,
+    signing_key_pem: Optional[bytes] = None,
+    receipt_id: Optional[str] = None,
+    generated_at: Optional[str] = None,
+    refresh_gate: bool = True,
+) -> Dict[str, Any]:
+    """Create a receipt from a semantically current gate, refreshing it by default."""
+    statement = build_lureeval_statement(
+        bundle, sampling=sampling, minimum_slice_count=minimum_slice_count,
+        issuer=issuer, policy_path=policy_path, receipt_id=receipt_id,
+        generated_at=generated_at, refresh_gate=refresh_gate,
+    )
     artifact = sign_statement(statement, signing_key_pem) if signing_key_pem else statement
     payload = dumps_artifact(artifact).encode("utf-8")
     if len(payload) > MAX_RECEIPT_BYTES:

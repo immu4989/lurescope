@@ -161,15 +161,31 @@ def test_does_not_delegate_to_unbounded_path_read_bytes(tmp_path, monkeypatch):
     assert local_io.read_regular_file(path, maximum=7) == b"bounded"
 
 
-@pytest.mark.parametrize("reader", ["permit", "channel", "bom", "recall", "lureeval", "attest"])
+@pytest.mark.parametrize("reader", [
+    "permit", "channel", "bom", "recall", "lureeval", "attest",
+    "pilot", "shadow", "manifest", "assurance", "operational",
+])
 def test_protocol_readers_reject_before_allocation(tmp_path, monkeypatch, reader):
-    from lurescope import attest, bom, channel, lureeval, permit, recall
+    from lurescope import (
+        assurance,
+        attest,
+        bom,
+        channel,
+        integrations,
+        lureeval,
+        operational_pilot,
+        permit,
+        pilot,
+        recall,
+        shadow,
+    )
 
     path = tmp_path / "envelope.json"
     path.write_bytes(b"12345")
     monkeypatch.setattr(permit, "MAX_ARTIFACT_BYTES", 4)
     monkeypatch.setattr(recall, "MAX_BYTES", 4)
     monkeypatch.setattr(attest, "MAX_ENVELOPE_BYTES", 4)
+    monkeypatch.setattr(integrations, "MAX_MANIFEST_BYTES", 4)
     readers = {
         "permit": lambda: permit._read(path),
         "channel": lambda: channel._read(path, "test evidence", 4),
@@ -177,6 +193,11 @@ def test_protocol_readers_reject_before_allocation(tmp_path, monkeypatch, reader
         "recall": lambda: recall._read(path, "test evidence"),
         "lureeval": lambda: lureeval._read_regular(path, 4),
         "attest": lambda: attest._read_evidence_directory(tmp_path, {path.name}),
+        "pilot": lambda: pilot._load_strict_json(path, 4),
+        "shadow": lambda: shadow._load_json_object(path, 4),
+        "manifest": lambda: integrations.load_inbox_manifest(path),
+        "assurance": lambda: assurance._read_regular(path, maximum=4),
+        "operational": lambda: operational_pilot._read_regular(path, 4),
     }
 
     def forbidden(*args, **kwargs):

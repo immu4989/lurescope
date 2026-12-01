@@ -2,6 +2,187 @@
 
 ## Unreleased
 
+- Mark browser LureProof risk as a reported, unverified claim with neutral
+  styling and explicit verifier guidance. Reject inconsistent displayed
+  score/context/risk/label/count claims. Add a finite Python/browser comparison;
+  the browser still does not validate the complete proof or authenticate it.
+
+- Reject stored email risk tiers below their own score/context lower bound in
+  proof verification and every inbox export. Review-band scores and any context
+  cue require at least review; executable-attachment cues require high risk.
+  Higher tiers remain allowed. Even a valid signature cannot waive contradictory
+  claims; this does not authenticate the underlying assessment or rescore it.
+
+- Fix Authentication-Results interpretation in Python and the browser: comments
+  and quoted data cannot invent failure assertions; spacing and version-1 syntax
+  are handled. Unsupported headers retain an explicit inspection-gap cue, with
+  shared vectors and packaged checks. No gateway trust or sender authentication
+  is inferred, and pass assertions never lower risk.
+
+- Document the paired producer's case-preserving change review for retained local
+  regression runs, distinguishing supplied-prediction comparison from model
+  recomputation, browser support and deployment approval.
+
+- Require the producer's record-admission guard before bound calibration loads
+  its portable model; reject declared development cases and non-approved review
+  states. Extend offline compatibility probes to reject absent/no-op guards.
+  Missing metadata is not evidence of independence, approval or label quality.
+
+- Add private offline regression runs with the bundled data-only detector, bound
+  artifact/inference/wrapper/runtime identity and fresh local score replay.
+  Retain synthetic-declared inputs and real mismatches; refuse missing producer
+  APIs, unsafe bundle permissions and enforced production policy modes.
+  This research workflow does not measure held-out or deployment performance.
+
+- Document the paired producer's offline development regression workflow and
+  failure-preserving exit codes. Keep those reports distinct from browser claims,
+  pilot gates and held-out evaluation evidence; no new browser schema support
+  or real-world accuracy result is implied.
+
+- Add read-only offline dependency-audit replay: reconstruct declared marker
+  selection, exact report coverage, findings and status; reject altered snapshots
+  and rehashed false summaries. Preserve known findings and explicitly distinguish
+  retained consistency from advisory freshness, issuer authentication and safety.
+
+- Audit declared build-tool pins separately from runtime dependencies, with
+  shared build-profile validation, exact advisory-report coverage and retained
+  source snapshots. Independent CI jobs preserve findings and failure diagnostics;
+  clean build results do not waive runtime findings or establish compliance.
+
+- Build deliverable distributions with a separate hash-pinned tool environment,
+  exact installed-tool reconciliation, retained failure diagnostics and artifact
+  gates before copying outputs. Include build requirements in source archives;
+  runtime lock/SBOM coverage does not include build-tool coverage.
+
+- Reject contradictory inbox labels, detector flags, attack eligibility and
+  downgraded flagged risk tiers before SIEM export. Manifest and renderer paths
+  reject duplicate case/input identities; direct render calls share the event
+  budget. LureProof verification also rejects downgraded flagged assessments.
+  These are consistency checks, not proof authentication or incident confirmation.
+
+- Parse release identity as TOML and require unambiguous package, citation,
+  README and changelog versions. Reject duplicate/reassigned declarations,
+  dynamic identity and malformed stable tags without importing package code.
+
+- Verify every wheel member against its SHA-256 RECORD entry and reject unexpected
+  install locations, stale Python sources, ambiguous paths and inconsistent
+  identity/entry-point metadata before release authority or installation.
+  This narrow pure-Python profile complements source matching and does not
+  authenticate publishers or establish a SLSA level.
+
+- Add an offline, pinned-exporter CycloneDX lock projection with exact package
+  and dependency-edge reconciliation, retained failure evidence, read-only replay
+  and separate official-schema verification. Universal lock coverage is not an
+  installed-product SBOM, vulnerability clearance or government compliance claim.
+
+- Bound cumulative inspected HTML body input, parser callbacks, attributes and
+  extracted links across MIME alternatives. Exhaustion rejects before scoring or
+  proof creation, without partial results or silent truncation. Existing raw-email
+  and MIME limits still apply; these budgets are not OS-enforced resource quotas.
+
+- Add pinned, synthetic generated-input tests for strict JSON and malformed
+  email. Fix valueless HTML attributes, preserve first duplicate attributes with
+  an explicit review cue, finish buffered text at EOF, and translate reproduced
+  low-level address-header failures into controlled input rejection before scoring.
+  The HTML extractor is not a browser renderer; no new runtime dependency is added.
+
+- Add a narrow installed-wheel offline core matrix for Linux, macOS and Windows
+  on Python 3.11–3.13, with isolated stdlib-only checks, exact import origins and
+  retained diagnostics. Configured coverage is not a claim of remote execution,
+  full-platform support, Windows ACL validation or deployment readiness.
+
+- Require exact dependency-audit inventory coverage using pinned PyPA marker and
+  version parsing. Missing packages, substituted versions and unrelated replacements
+  now produce incomplete evidence, never a clean audit. Retain selected inventory,
+  coverage diagnostics and hashes; preserve all known vulnerability findings.
+
+- Refuse the known incompatible moderation adapter before provider-client
+  construction. Synthetic strict-result probes cannot be replaced by an SDK
+  installation or API key; compatible moderation is still only a content-safety
+  proxy and runtime provider failures produce no fraud decision.
+
+- Add opt-in authenticated `/metrics` with a dedicated monitoring verifier,
+  fixed-cardinality Prometheus counts/gauges/latency histograms, stream/error
+  accounting, no content-derived labels and no remote exporter/runtime dependency.
+  Include an independent pinned parser reference and installed-wheel checks.
+  Metrics are process-local, not accuracy, client-delivery proof or an audit log.
+
+- Add offline `check-compatibility` probes for actual producer numerical,
+  calibration, v3 policy and strict moderation behavior. Gate CI and every release
+  publication path on the locked installed dependency, without adjacent-source
+  overrides. Current public producer lacks these capabilities: this branch needs
+  a coordinated producer release and lock update before consumer publication.
+  Consumer fixtures no longer require unreleased producer constructors; runtime
+  small-confidence policy validation fails closed with the known older backend.
+
+- Admit exact configured HTTP hosts (loopback-only by default), validate unsafe
+  browser origins/Fetch Metadata before uploads and scoring, and apply `no-store`
+  to API responses including redacted unexpected errors. Preserve static caching;
+  do not infer authentication/CORS permission from headers. Non-loopback source
+  deployments require explicit hostname configuration; see migration guidance.
+
+- Add `shadow compare-labels` and read-only `verify-label-comparison`: a complete
+  two-review matrix, explicit missing/uncertain decisions, source-byte bindings,
+  private human-review queue and no automatic adjudication. Include two schemas,
+  synthetic demo, limits and installed-wheel checks. Shared bound Shadow manifests
+  now reject duplicate case IDs/input indices instead of allowing ambiguous labels.
+
+- Add consumer regressions for corrected LureBench binomial-tail inversion:
+  reject understated small-confidence policy bounds even when their p-values
+  round to one, and retain Pilot Gate's separate 80–99.9% confidence admission.
+  Recompute retained extreme-confidence policies before operational use.
+
+- Add a read-only, all-extras locked dependency advisory runner and separate
+  Python 3.11–3.13 CI workflow. Retain raw reports and hashed inputs, distinguish
+  incomplete audits from known findings, and do not suppress unpatched optional
+  dependency advisories. See docs/DEPENDENCY_AUDIT.md for scope and local results.
+
+- Bind monitor initialization to one bounded validated policy buffer and the
+  selected v3 model artifact; stop silently replacing a zero policy FPR target
+  with 1%. Apply bounded regular-file reads to CLI public keys (without private-key
+  permission requirements) and external-parameter commitment inputs.
+
+- Add `shadow verify-gate`: reconstruct saved gate evidence without rewriting
+  files, require a supplied plan, and distinguish reproduced nonpassing gates
+  from invalid evidence. Show LureEval/Pilot Gate browser results as unverified
+  claims, not green passes or authenticated compatible pools.
+
+- Bind optional LureEval policies to the registered detector, threshold and v3
+  model artifact, not just a policy name. Pin policy validation to the bytes
+  hashed in the receipt. Legacy IDs remain labels; receipt-time byte binding
+  is not proof that those policy bytes were preregistered or actually executed.
+
+- Reconstruct the operational pilot's complete signed LureEval statement and
+  OSCAL observations from current evidence. Valid signatures from other cohorts,
+  changed substantive claims, and rewritten unsigned digest indexes cannot pass
+  those consistency checks. Require coherent run/report/gate/receipt timestamps;
+  declared time and producer versions remain untrusted provenance. Extend the
+  installed-wheel smoke with reindexed OSCAL and cross-pilot signature cases.
+
+- Harden Pilot Gate and Shadow Inbox evidence admission: bounded regular-file
+  reads, structural JSON limits, duplicate-key/overflow/surrogate rejection,
+  strict version/count types, and type-sensitive gate replay. Shadow manifest
+  verification now hashes the same bytes it parses. Producer-generated v1 evidence
+  and statistical decision rules are unchanged; formerly tolerated ambiguous
+  inputs are rejected. These checks do not authenticate evidence or provide an
+  atomic multi-file snapshot.
+
+- Apply the same strict admission to operational-pilot, assurance, SCuBA, and
+  drift evidence. Reject numeric substitutes for boolean privacy/verification
+  claims and preserve supported BOM-prefixed ScubaGear exports without changing
+  their source digests. Add an installed-wheel operational-pilot CI check that
+  blocks network access/model frameworks and tests read-only replay and tampering.
+
+- Bind plan validation and hashes to one byte buffer in plan fingerprints, gate
+  construction, and assurance/SCuBA plan verification. Recheck the source-plan
+  binding before gate publication and supplied-plan replay. Manifest schema errors
+  report field counts without echoing potentially sensitive or log-injecting keys.
+
+- Inspect LureBench external-prediction import receipts locally, with strict
+  shape/count checks and explicit unauthenticated status. Connect the synthetic
+  import-to-comparison tutorial and add task-first README navigation without
+  claiming native vendor adapters or new detector performance.
+
 - Bind cross-model score/paraphrase caches to the declared experiment and reject
   legacy/mismatched files before paid work. Add key-free cache-only replay,
   coalesced duplicate work, bounded task admission and checked atomic cache writes.

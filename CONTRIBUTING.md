@@ -1,5 +1,10 @@
 # Contributing to LureScope
 
+The [external-prediction workflow](docs/EXTERNAL_PREDICTIONS.md) is a useful place
+to contribute synthetic fixtures and usability feedback. Keep detector claims
+separate from verified measurements; never submit customer messages, credentials
+or private prediction exports in issues or pull requests.
+
 Thanks for helping make fraud-detector robustness something people can see rather
 than take on trust.
 
@@ -58,6 +63,15 @@ The bar used so far is byte-for-byte agreement across every attack. When
 matching Python exactly. Please do something equivalent and say so in the PR.
 
 ## Development
+
+[Generated-input checks](docs/GENERATED_INPUT_TESTS.md) use pinned optional test
+tools and synthetic data. Keep minimized failures as ordinary regression tests;
+do not add private messages, cache contents or credentials to test corpora.
+
+The [portable offline core matrix](docs/PORTABLE_CORE.md) checks trusted installed
+wheels outside the checkout across three OS labels and Python 3.11–3.13. Its
+narrow stdlib-only scope is not full-platform or private-permission validation.
+Report actual runner results rather than inferring support from configuration.
 
 ```bash
 git clone https://github.com/immu4989/lurescope && cd lurescope

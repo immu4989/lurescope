@@ -2,11 +2,16 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).parents[1]
+
+# Explicit synthetic test authority; production defaults remain loopback-only.
+# This executes before test modules import the configured ASGI application.
+os.environ.setdefault("LURESCOPE_HTTP_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1],testserver")
 
 
 @pytest.fixture

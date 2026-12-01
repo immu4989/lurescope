@@ -57,6 +57,47 @@ def _create_plan(path: Path):
     )
 
 
+@pytest.mark.parametrize("mutation", ["boolean_version", "float_version", "privacy", "duplicate"])
+def test_assurance_profile_rejects_coercion_and_duplicate_fields(tmp_path, mutation):
+    plan_dir = tmp_path / "plan"
+    _create_plan(plan_dir)
+    path = plan_dir / "assurance-profile.json"
+    value = json.loads(path.read_text())
+    if mutation == "boolean_version":
+        value["schema_version"] = True
+    elif mutation == "float_version":
+        value["schema_version"] = 1.0
+    elif mutation == "privacy":
+        value["privacy"]["aggregate_only_results"] = 1
+    payload = json.dumps(value)
+    if mutation == "duplicate":
+        payload = payload.replace('"schema_version":', '"schema_version": 99, "schema_version":')
+    path.write_text(payload, encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_assurance_plan(plan_dir)
+
+
+def test_assurance_plan_hashes_and_parses_one_pilot_buffer(tmp_path, monkeypatch):
+    from lurescope import assurance, pilot
+
+    plan_dir = tmp_path / "plan"
+    _create_plan(plan_dir)
+    reads = []
+    assurance_read, pilot_read = assurance._read_regular, pilot._read_regular
+
+    def capture(reader):
+        def read(path, *args, **kwargs):
+            if path.name == "pilot-plan.json":
+                reads.append(1)
+            return reader(path, *args, **kwargs)
+        return read
+
+    monkeypatch.setattr(assurance, "_read_regular", capture(assurance_read))
+    monkeypatch.setattr(pilot, "_read_regular", capture(pilot_read))
+    load_assurance_plan(plan_dir)
+    assert len(reads) == 1
+
+
 def _official_validator(name: str):
     """Use Python's Unicode classes for two ECMA-262 property escapes.
 

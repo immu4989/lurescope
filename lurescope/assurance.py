@@ -19,10 +19,13 @@ from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
 from . import __version__
+from .json_limits import strict_json_loads
+from .local_io import read_regular_file
 from .pilot import (
+    MAX_PILOT_PLAN_BYTES,
     create_pilot_plan,
     load_pilot_gate,
-    load_pilot_plan,
+    parse_pilot_plan,
     pilot_plan_sha256,
     write_pilot_gate,
 )
@@ -120,14 +123,9 @@ def _sha256(payload: bytes) -> str:
 
 
 def _read_regular(path: Path, *, maximum: int = _MAX_PLAN_FILE_BYTES) -> bytes:
-    path = Path(path)
-    if path.is_symlink():
-        raise ValueError(f"refusing symbolic-link {path.name}")
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    if path.stat().st_size > maximum:
-        raise ValueError(f"{path.name} exceeds the {maximum} byte safety limit")
-    return path.read_bytes()
+    return read_regular_file(
+        path, maximum=maximum, label="assurance evidence", allow_empty=True,
+    )
 
 
 def _write_new(path: Path, payload: bytes) -> None:
@@ -322,10 +320,7 @@ def create_assurance_plan(
 
 def _load_json(path: Path) -> tuple[Dict[str, Any], bytes]:
     raw = _read_regular(path)
-    try:
-        value = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"{path.name} is not valid JSON") from exc
+    value = strict_json_loads(raw)
     if not isinstance(value, dict):
         raise ValueError(f"{path.name} must contain a JSON object")
     return value, raw
@@ -336,6 +331,7 @@ def _validate_profile(profile: Dict[str, Any]) -> None:
         raise ValueError("assurance profile violates the v1 allowlist")
     if (
         profile.get("schema") != ASSURANCE_PROFILE_SCHEMA
+        or type(profile.get("schema_version")) is not int
         or profile.get("schema_version") != 1
         or profile.get("profile_id") != FEDERAL_PROFILE_ID
         or profile.get("profile_version") != FEDERAL_PROFILE_VERSION
@@ -344,7 +340,7 @@ def _validate_profile(profile: Dict[str, Any]) -> None:
         raise ValueError("assurance profile identifier or version is unsupported")
     if profile.get("controls") != CONTROL_MAPPINGS:
         raise ValueError("assurance profile control mappings are unsupported")
-    if profile.get("privacy") != _PRIVACY:
+    if _canonical_json(profile.get("privacy")) != _canonical_json(_PRIVACY):
         raise ValueError("assurance profile privacy boundary is invalid")
     if profile.get("interpretation_boundary") != _INTERPRETATION_BOUNDARY:
         raise ValueError("assurance profile interpretation boundary is invalid")
@@ -451,9 +447,10 @@ def load_assurance_plan(directory: Path) -> Dict[str, Any]:
     profile, _ = _load_json(directory / PROFILE_FILE)
     _validate_profile(profile)
     pilot_path = directory / PILOT_PLAN_FILE
-    pilot = load_pilot_plan(pilot_path)
+    pilot_raw = _read_regular(pilot_path, maximum=MAX_PILOT_PLAN_BYTES)
+    pilot = parse_pilot_plan(pilot_raw)
     ap, ap_raw = _load_json(directory / OSCAL_PLAN_FILE)
-    if _sha256(_read_regular(pilot_path)) != profile["artifacts"]["pilot_plan"]["sha256"]:
+    if _sha256(pilot_raw) != profile["artifacts"]["pilot_plan"]["sha256"]:
         raise ValueError("pilot plan SHA-256 does not match the assurance profile")
     if _sha256(ap_raw) != profile["artifacts"]["oscal_assessment_plan"]["sha256"]:
         raise ValueError("OSCAL assessment plan SHA-256 does not match the profile")

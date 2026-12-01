@@ -17,7 +17,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__, service
+from .browser_boundary import BrowserRequestBoundary, configured_browser_boundary
 from .http_boundary import RequestBodyLimit, configured_admission_limits
+from .http_metrics import install_http_metrics
 from .models import (
     AttackRequest,
     AttackResponse,
@@ -49,6 +51,8 @@ app = FastAPI(
     ),
 )
 app.add_middleware(RequestBodyLimit, **configured_admission_limits())
+app.add_middleware(BrowserRequestBoundary, **configured_browser_boundary())
+install_http_metrics(app)
 
 
 @app.exception_handler(RequestValidationError)
@@ -56,6 +60,17 @@ async def invalid_request(_request, _exc):
     # Framework defaults can include raw field values or the submitted body.
     # Email/message content must not become diagnostic response material.
     return JSONResponse({"detail": "request validation failed"}, status_code=422)
+
+
+@app.exception_handler(Exception)
+async def unexpected_failure(_request, _exc):
+    # Starlette's outer error layer is outside user middleware, so explicitly
+    # retain the no-store policy here too. Do not echo exception diagnostics.
+    return JSONResponse(
+        {"detail": "request failed; no usable result was returned"}, status_code=500,
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                 "Referrer-Policy": "no-referrer"},
+    )
 
 
 @app.get("/health")

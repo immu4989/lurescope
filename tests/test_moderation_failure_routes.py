@@ -26,6 +26,11 @@ def local_mode(monkeypatch):
     ("/triage/email", {"raw_email": "Subject: Notes\n\nSynthetic notes"}),
 ])
 def test_moderation_runtime_failure_has_no_decision(monkeypatch, path, payload):
+    from lurescope import compatibility
+
+    # Consumer failure handling assumes an admitted adapter. Real adapter
+    # compatibility is tested separately below and in paired-source coverage.
+    monkeypatch.setattr(compatibility, "require_moderation_results", lambda: None)
     scored = []
 
     def failed_score(record):
@@ -42,6 +47,26 @@ def test_moderation_runtime_failure_has_no_decision(monkeypatch, path, payload):
     assert "SYNTHETIC_PRIVATE" not in response.text
     assert "fraud_probability" not in response.json()
     assert "evaded" not in response.json()
+
+
+@pytest.mark.parametrize("path,payload", [
+    ("/score", {"text": "Synthetic notes"}),
+    ("/attack", {"text": "Synthetic notes", "attack": "homoglyph"}),
+    ("/triage/email", {"raw_email": "Subject: Notes\n\nSynthetic notes"}),
+])
+def test_missing_strict_adapter_rejects_before_provider_construction(monkeypatch, path, payload):
+    from lurebench.detectors import moderation
+
+    # Mimic the released adapter's missing strict parser without constructing it
+    # or reading credentials. This works with both released and paired builds.
+    monkeypatch.delattr(moderation, "_category_max", raising=False)
+    monkeypatch.setattr(service, "get_detector",
+                        lambda *a, **kw: pytest.fail("provider constructed"))
+    response = TestClient(app).post(path, json={**payload, "detector": "openai-moderation"})
+    assert response.status_code == 400
+    if path != "/attack":
+        assert "compatible strict-result" in response.json()["detail"]
+    assert set(response.json()) == {"detail"}
 
 
 def test_proof_rejects_moderation_before_construction(monkeypatch):

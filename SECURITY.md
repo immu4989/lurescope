@@ -104,6 +104,17 @@ otherwise.
 
 ## Deployment notes
 
+[Generated synthetic intake tests](docs/GENERATED_INPUT_TESTS.md) supplement the
+fixed regressions. HTML extraction is not browser-equivalent rendering or a
+malware sandbox; malformed headers may reject without any risk decision. No
+attachment opening, link fetching or real private mail is part of these tests.
+[Cumulative HTML budgets](docs/HTML_PARSING_LIMITS.md) reject oversized extraction
+work across body parts without a partial score; they are not memory/CPU quotas.
+
+Use the [dependency advisory check](docs/DEPENDENCY_AUDIT.md) to retain auditable
+lockfile-based findings. A failed or incomplete audit is not a security pass;
+unpatched optional dependencies remain visible rather than silently waived.
+
 The unreleased source branch requires Python 3.11+; Python 3.10 reached upstream
 [end of life](https://devguide.python.org/versions/) in October 2026. CI tests
 3.11, 3.12, and 3.13. The project uv lock uses certifi 2026.10.23 with a
@@ -120,7 +131,13 @@ documents separate optional-model risks, including unresolved Accelerate loading
 This is not a claim that all GitHub alerts or deployment dependencies are resolved.
 
 The service is local-first. `LURESCOPE_PUBLIC_MODE=true` adds fail-closed bearer
-authentication, per-credential process-local rate limiting, detector/attack and
+authentication and should remain enabled for network deployments. Source builds
+also reject unconfigured HTTP Host headers, validate unsafe browser origins, and
+mark API responses `no-store`; exact deployment hosts must be registered explicitly.
+These checks are not client authentication or a CORS policy. See
+[hostname migration](docs/HARDENING_MIGRATION.md#http-hostname-and-browser-origin-migration).
+
+Public mode also provides per-credential process-local rate limiting, detector/attack and
 provider/model allowlists, and a provider-call circuit breaker. It refuses to
 start protected requests without a salted, memory-hard API-key verifier and exposes its
 non-secret posture at `GET /security`. See

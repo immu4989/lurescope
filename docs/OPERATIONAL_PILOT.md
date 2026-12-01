@@ -8,7 +8,14 @@ OSCAL observations, and three SIEM formats.
 It is a workflow conformance exercise—not a detector benchmark, agency
 authorization package, compliance result, or deployment recommendation.
 
+For mission-scoped studies beyond the synthetic kit, use the
+[agency evaluation path and evidence gates](AGENCY_EVALUATION.md).
+
 ## Run and reverify
+
+The install example below selects the published package. The stricter admission
+and reconstruction checks described later are **unreleased source-branch work**;
+they do not become available in that release until explicitly published.
 
 ```bash
 python -m pip install "lurescope==0.11.0"
@@ -45,6 +52,36 @@ bytes. Reverification checks the plan, minimized manifest, append-only labels,
 gate semantics, every fixed artifact digest, every LureProof, the LureEval
 signature, OSCAL cross-bindings, SIEM renderings, permissions, fixture privacy
 scan, and absence of persisted private-key material.
+
+### Reconstruct the claim, not just its file hash
+
+The strengthened source verifier reconstructs the entire supported OSCAL result
+from the current gate and registered assurance profile. Missing observations,
+changed statuses, duplicate properties, changed control selections, or removed
+limitations are rejected even if someone updates the unsigned integrity index
+to match the edited file. This checks the project's exact supported profile,
+not arbitrary OSCAL authoring or control satisfaction.
+
+After signature verification, it also reconstructs the complete LureEval
+statement: cohort/source commitments, control, protocol, metrics, slices, privacy,
+and limitations must describe this pilot. A valid receipt/public-key pair copied
+from another run is not sufficient. `build_lureeval_statement(...,
+refresh_gate=False)` supports unsigned, read-only reconstruction without creating
+a receipt file; the normal publication API still signs/writes when requested.
+
+The saved Shadow report must have an offset-bearing timestamp at or after the
+run. The operational receipt cannot predate its run, report, gate or signed
+evidence. These are internal ordering checks, **not trusted time**. Existing
+receipt IDs/timestamps and syntactically valid historical producer-version
+declarations are retained during reconstruction; version strings do not prove
+which executable ran. Same-format historical evidence is accepted only if its
+substantive fields still reconstruct.
+
+The bundle remains an unsigned local index with a bundled ephemeral trust key.
+An adversary who replaces an entire self-consistent bundle can replace that key.
+These checks do not establish issuer identity, prove execution, authenticate
+real-world labels, or replace out-of-band trust roots. Keep source bundles
+quiescent in trusted directories; no atomic multi-file snapshot is claimed.
 
 ## Why the key is ephemeral
 

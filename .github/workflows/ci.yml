@@ -39,6 +39,16 @@ jobs:
         run: uv run --frozen python scripts/stamp_static_assets.py --check
       - name: Test
         run: uv run --frozen pytest -q
+      - name: Generated JSON and malformed email properties (synthetic only)
+        if: matrix.python-version == '3.12'
+        run: >-
+          uv run --frozen --with hypothesis==6.170.15 --with sortedcontainers==2.4.0
+          pytest -q tests/test_json_properties.py tests/test_email_properties.py
+      - name: Check installed producer capabilities without adjacent source
+        run: env -u PYTHONPATH uv run --frozen python -I -m lurescope.compatibility
+      - name: Independently parse bounded telemetry exposition
+        if: matrix.python-version == '3.12'
+        run: uv run --frozen --with prometheus-client==0.26.0 python scripts/check_metrics_exposition.py
       - name: Check pinned producer contract without an adjacent checkout
         run: uv run --frozen python scripts/check_producer_contract.py
       - name: Verify transitive authority-verifier independence
@@ -70,7 +80,24 @@ jobs:
         run: uv run --frozen python scripts/export_static_model.py --check
       - name: Build distributions
         if: matrix.python-version == '3.12'
-        run: uv build
+        run: >-
+          python scripts/build_locked.py
+          --work-dir "${{ runner.temp }}/locked-build" --out-dir dist
+      - name: Retain build inventory and stage evidence
+        if: always() && matrix.python-version == '3.12'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: lurescope-locked-build-ci
+          path: |
+            ${{ runner.temp }}/locked-build/*.json
+            ${{ runner.temp }}/locked-build/*.txt
+            ${{ runner.temp }}/locked-build/*.in
+            ${{ runner.temp }}/locked-build/*.toml
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Check complete wheel integrity and installation profile
+        if: matrix.python-version == '3.12'
+        run: uv run --frozen python scripts/check_wheel_integrity.py dist/*.whl --package lurescope
       - name: Check packaged authority code and evidence
         if: matrix.python-version == '3.12'
         run: uv run --frozen python scripts/check_mandate_wheel.py dist/*.whl --package lurescope
@@ -101,6 +128,9 @@ jobs:
             --installed-root "$mandate_smoke_root/installed"
           "$GITHUB_WORKSPACE/.venv/bin/python" \
             "$GITHUB_WORKSPACE/scripts/check_installed_auth.py" \
+            --installed-root "$mandate_smoke_root/installed"
+          "$GITHUB_WORKSPACE/.venv/bin/python" -I \
+            "$GITHUB_WORKSPACE/scripts/check_installed_pilot.py" \
             --installed-root "$mandate_smoke_root/installed"
           node "$GITHUB_WORKSPACE/scripts/check_installed_browser.cjs" \
             "$mandate_smoke_root/installed"

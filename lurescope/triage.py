@@ -20,6 +20,7 @@ from typing import Iterator, List, Optional, Sequence
 from urllib.parse import urlsplit
 
 from . import service
+from .email_auth import reported_failures
 from .local_io import read_regular_file
 
 MAX_EMAIL_BYTES = 5 * 1024 * 1024
@@ -29,6 +30,10 @@ MAX_EMAIL_HEADER_BYTES = 16 * 1024
 MAX_EMAIL_TOTAL_HEADER_BYTES = 256 * 1024
 MAX_EMAIL_HEADERS = 1024
 MAX_EMAIL_HEADER_NESTING = 32
+MAX_EMAIL_HTML_CHARS = 256 * 1024
+MAX_EMAIL_HTML_EVENTS = 8192
+MAX_EMAIL_HTML_ATTRIBUTES = 16384
+MAX_EMAIL_HTML_URLS = 1024
 MAX_SCORE_TEXT = 20_000
 _URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 _DANGEROUS_EXTENSIONS = {
@@ -48,6 +53,10 @@ class EmailTooLarge(ValueError):
 
 class EmailTooComplex(ValueError):
     """Raised when MIME structure or header interpretation exceeds local limits."""
+
+
+class EmailMalformed(ValueError):
+    """Raised when a malformed header cannot be safely interpreted by the parser."""
 
 
 def _check_header_nesting(value: str) -> None:
@@ -121,6 +130,11 @@ def _parse_message(raw: bytes) -> EmailMessage:
                 raise EmailTooComplex(
                     "email header interpretation exceeded parser capacity"
                 ) from exc
+            except (IndexError, AttributeError) as exc:
+                # Some supported CPython parsers fail on an unterminated quoted
+                # address or malformed group. Do not score a partial parse or
+                # expose this as a provider failure; retain a controlled error.
+                raise EmailMalformed("email header could not be interpreted safely") from exc
 
     def factory(*, policy):
         nonlocal parts
@@ -132,40 +146,94 @@ def _parse_message(raw: bytes) -> EmailMessage:
     return BytesParser(policy=BoundedPolicy(message_factory=factory)).parsebytes(raw)
 
 
+@dataclass
+class _HTMLBudget:
+    """Cumulative extracted-body work, never reset for each MIME alternative."""
+
+    chars: int = 0
+    events: int = 0
+    attributes: int = 0
+    urls: int = 0
+
+    def input(self, count: int) -> None:
+        if self.chars + count > MAX_EMAIL_HTML_CHARS:
+            raise EmailTooComplex("email HTML input exceeds its character budget")
+        self.chars += count
+
+    def event(self, attributes: int = 0) -> None:
+        if self.events + 1 > MAX_EMAIL_HTML_EVENTS:
+            raise EmailTooComplex("email HTML event count exceeds its budget")
+        if self.attributes + attributes > MAX_EMAIL_HTML_ATTRIBUTES:
+            raise EmailTooComplex("email HTML attribute count exceeds its budget")
+        self.events += 1
+        self.attributes += attributes
+
+    def url(self) -> None:
+        if self.urls + 1 > MAX_EMAIL_HTML_URLS:
+            raise EmailTooComplex("email HTML URL count exceeds its budget")
+        self.urls += 1
+
+
 class _HTMLText(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, budget: _HTMLBudget | None = None) -> None:
         super().__init__(convert_charrefs=True)
+        self.budget = budget if budget is not None else _HTMLBudget()
         self.parts: List[str] = []
         self.urls: List[str] = []
         self.hidden = 0
         self.inline_images = 0
         self.visible_text_length = 0
+        self.ambiguous_attributes = False
 
     def handle_starttag(self, tag: str, attrs) -> None:
+        self.budget.event(len(attrs))
+        # HTML tokenization keeps the first duplicate attribute. dict(attrs)
+        # instead kept the last, potentially hiding the link a browser uses.
+        attributes = {}
+        for name, value in attrs:
+            if name in attributes:
+                self.ambiguous_attributes = True
+            else:
+                attributes[name] = "" if value is None else value
         if tag in {"script", "style", "head"}:
             self.hidden += 1
         elif tag in {"br", "p", "div", "li", "tr"}:
             self.parts.append("\n")
         if tag == "a":
-            href = dict(attrs).get("href", "")
+            href = attributes.get("href", "")
             if href.casefold().startswith(("http://", "https://")):
+                self.budget.url()
                 self.urls.append(href)
         elif tag == "img" and not self.hidden:
             self.inline_images += 1
-            alt = str(dict(attrs).get("alt", "")).strip()
+            alt = attributes.get("alt", "").strip()
             if alt:
                 self.parts.append(f" {alt} ")
 
     def handle_endtag(self, tag: str) -> None:
+        self.budget.event()
         if tag in {"script", "style", "head"} and self.hidden:
             self.hidden -= 1
         elif tag in {"p", "div", "li", "tr"}:
             self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
+        self.budget.event()
         if not self.hidden:
             self.parts.append(data)
             self.visible_text_length += len(data.strip())
+
+    def handle_comment(self, data: str) -> None:
+        self.budget.event()
+
+    def handle_decl(self, decl: str) -> None:
+        self.budget.event()
+
+    def unknown_decl(self, data: str) -> None:
+        self.budget.event()
+
+    def handle_pi(self, data: str) -> None:
+        self.budget.event()
 
     def text(self) -> str:
         return re.sub(r"\n{3,}", "\n\n", "".join(self.parts)).strip()
@@ -275,6 +343,7 @@ def _outer_parts(message: Message) -> Iterator[Message]:
 
 
 def _extract_body(message: EmailMessage, gaps: set[str]) -> tuple[str, List[str], int, int]:
+    html_budget = _HTMLBudget()
     plain: List[str] = []
     html: List[str] = []
     html_urls: List[str] = []
@@ -296,8 +365,13 @@ def _extract_body(message: EmailMessage, gaps: set[str]) -> tuple[str, List[str]
         if content_type == "text/plain":
             plain.append(_part_text(part, gaps))
         elif content_type == "text/html":
-            parser = _HTMLText()
-            parser.feed(_part_text(part, gaps))
+            content = _part_text(part, gaps)
+            html_budget.input(len(content))
+            parser = _HTMLText(html_budget)
+            parser.feed(content)
+            parser.close()
+            if parser.ambiguous_attributes:
+                gaps.add("ambiguous_html_attributes")
             html.append(parser.text())
             html_urls.extend(parser.urls)
             inline_images += parser.inline_images
@@ -381,6 +455,9 @@ def _context_evidence(email: ParsedEmail) -> List[Evidence]:
         "ambiguous_email_headers": (
             "Repeated singleton headers make the message interpretation ambiguous."
         ),
+        "ambiguous_html_attributes": (
+            "Repeated HTML attributes were found; first values were retained for extraction."
+        ),
         "no_readable_body": (
             "No readable body was extracted; any content score concerns the subject only."
         ),
@@ -433,11 +510,14 @@ def _context_evidence(email: ParsedEmail) -> List[Evidence]:
                 "ip_literal_url", "medium", "Link uses an IP address",
                 f"The message links directly to {domain} instead of a named domain.",
             ))
-    auth = " ".join(email.authentication_results).casefold()
-    failed = sorted({
-        name for name in ("spf", "dkim", "dmarc")
-        if re.search(rf"\b{name}=fail\b", auth)
-    })
+    failed, incomplete_auth = reported_failures(email.authentication_results)
+    if incomplete_auth:
+        evidence.append(Evidence(
+            "authentication_results_uninterpreted", "medium",
+            "Authentication header interpretation is incomplete",
+            "An Authentication-Results header is malformed or outside the supported parsing "
+            "profile. No sender authentication was performed; verify original gateway evidence.",
+        ))
     if failed:
         evidence.append(Evidence(
             "email_authentication_failed", "medium",
