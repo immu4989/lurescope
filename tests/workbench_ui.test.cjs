@@ -65,6 +65,29 @@ test('real uncertainty intake renders grouped intervals and the correct replay g
   assert.equal(ui.requests.length, 0);
 });
 
+test('real trial intake renders a local-only table and clears it for another artifact', async () => {
+  const ui = mount(require('../lurescope/static/evidence-explorer.js'));
+  const report = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/trial-report.json')));
+  report.detector.name = '<img src=x onerror=alert(1)>';
+  const payload = Buffer.from(JSON.stringify(report));
+  ui.context.file = {size: payload.length, arrayBuffer: async () => payload};
+  await ui.run('exploreEvidence(file)');
+  assert.equal(ui.nodes.get('evidenceErr').textContent, '');
+  assert.equal(ui.nodes.get('artifactTrials').hidden, false);
+  assert.equal((ui.nodes.get('artifactTrialRows').innerHTML.match(/<tr>/g) || []).length, 3);
+  assert.match(ui.nodes.get('artifactTrialRows').innerHTML, /3 \/ 4 \(75.0%\)/);
+  assert.match(ui.nodes.get('artifactMetrics').innerHTML, /&lt;img/);
+  assert.doesNotMatch(ui.nodes.get('artifactMetrics').innerHTML, /<img/);
+  assert.match(ui.nodes.get('artifactSignature').textContent, /lurebench verify-trials/);
+  assert.match(ui.nodes.get('artifactState').className, /neutral/);
+  const other = fs.readFileSync(path.join(__dirname, 'fixtures/prediction-import.json'));
+  ui.context.other = {size: other.length, arrayBuffer: async () => other};
+  await ui.run('exploreEvidence(other)');
+  assert.equal(ui.nodes.get('artifactTrials').hidden, true);
+  assert.equal(ui.nodes.get('artifactTrialRows').innerHTML, '');
+  assert.equal(ui.requests.length, 0);
+});
+
 test('editing message invalidates in-flight scoring and hides old results', async () => {
   const ui = mount();
   const pending = ui.run('analyze()');

@@ -2466,6 +2466,150 @@
     throw new Error("Unsupported in-toto evidence predicate");
   }
 
+  function trialReportSummary(value, meta) {
+    const fail = () => { throw new Error("Invalid repeated-trial report display claims"); };
+    const keys = (o, expected) => o && typeof o === "object" && !Array.isArray(o) &&
+      JSON.stringify(Object.keys(o).sort()) === JSON.stringify(expected.slice().sort());
+    const integer = n => Number.isSafeInteger(n) && n >= 0 && n <= 50_000;
+    const bounded = s => typeof s === "string" && s.trim().length > 0 && Array.from(s).length <= 256 &&
+      !/[\u0000-\u001f\u007f]/u.test(s) && !Array.from(s).some(c => c.codePointAt(0) >= 0xd800 && c.codePointAt(0) <= 0xdfff);
+    const limitations = [
+      "finite_declared_case_trial_grid_not_future_reliability_or_population_inference",
+      "pending_bounds_are_completion_possibilities_not_confidence_intervals",
+      "abstentions_and_errors_are_no_decisions_not_correct_or_wrong_binary_predictions",
+      "same_text_can_have_different_trial_outcomes_no_text_cache_or_implicit_averaging",
+      "outcomes_attempts_configurations_and_trial_independence_are_self_reported",
+      "hashes_do_not_prove_preregistration_authentication_or_anonymization",
+      "no_blinding_label_quality_sampling_or_operational_safety_validation",
+      "a_complete_accounting_or_matching_replay_is_not_a_deployment_pass",
+    ];
+    const s = value.study;
+    if (!keys(value, ["schema", "state", "task", "detector", "threshold", "sources", "study",
+      "attempts", "per_trial", "case_reliability", "bounds_semantics", "limitations"]) ||
+        !["fraud", "provenance"].includes(value.task) ||
+        !keys(value.detector, ["name", "context"]) || !Object.values(value.detector).every(bounded) ||
+        typeof value.threshold !== "number" || !Number.isFinite(value.threshold) || value.threshold < 0 || value.threshold > 1 ||
+        !keys(value.sources, ["dataset_sha256", "plan_sha256", "outcomes_sha256"]) ||
+        !Object.values(value.sources).every(digest) ||
+        !keys(s, ["records", "unique_texts", "trials_per_record", "positive_records", "negative_records"]) ||
+        !Object.values(s).every(integer) || s.records < 1 || s.records > 10000 ||
+        s.unique_texts < 1 || s.unique_texts > s.records || s.trials_per_record < 2 || s.trials_per_record > 100 ||
+        s.positive_records + s.negative_records !== s.records || s.records * s.trials_per_record > 50_000 ||
+        value.bounds_semantics !== "possible_completions_of_pending_slots_not_statistical_intervals" ||
+        JSON.stringify(value.limitations) !== JSON.stringify(limitations)) fail();
+    const rate = (r, numerator, denominator) => {
+      if (!keys(r, ["numerator", "denominator", "value"]) || r.numerator !== numerator ||
+          r.denominator !== denominator || r.value !== (denominator ? numerator / denominator : null)) fail();
+    };
+    const outcomes = ["scored", "abstained", "error", "pending"];
+    const errors = ["timeout", "invalid_output", "unavailable", "other"];
+    const confusion = ["tp", "fp", "tn", "fn"];
+    const summaryKeys = ["outcomes", "errors", "confusion", "planned_observations", "scored_fraction",
+      "correct_response_fraction", "answered_only_accuracy"];
+    const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+    const checkBucket = (b, repetitions, trial = false) => {
+      if (!keys(b, trial ? [...summaryKeys, "trial"] : summaryKeys) ||
+          !keys(b.outcomes, outcomes) || !keys(b.errors, errors) || !keys(b.confusion, confusion) ||
+          ![...Object.values(b.outcomes), ...Object.values(b.errors), ...Object.values(b.confusion)].every(integer) ||
+          b.planned_observations !== s.records * repetitions || sum(b.outcomes) !== b.planned_observations ||
+          sum(b.errors) !== b.outcomes.error || sum(b.confusion) !== b.outcomes.scored ||
+          b.confusion.tp + b.confusion.fn > s.positive_records * repetitions ||
+          b.confusion.tn + b.confusion.fp > s.negative_records * repetitions) fail();
+      const correct = b.confusion.tp + b.confusion.tn;
+      rate(b.scored_fraction, b.outcomes.scored, b.planned_observations);
+      rate(b.correct_response_fraction, correct, b.planned_observations);
+      rate(b.answered_only_accuracy, correct, b.outcomes.scored);
+    };
+    const a = value.attempts;
+    checkBucket(a, s.trials_per_record);
+    if (!Array.isArray(value.per_trial) || value.per_trial.length !== s.trials_per_record) fail();
+    const seen = new Set();
+    for (const trial of value.per_trial) {
+      checkBucket(trial, 1, true);
+      if (!integer(trial.trial) || trial.trial < 1 || trial.trial > s.trials_per_record || seen.has(trial.trial)) fail();
+      seen.add(trial.trial);
+    }
+    for (const [group, fields] of [["outcomes", outcomes], ["errors", errors], ["confusion", confusion]]) {
+      for (const field of fields) if (value.per_trial.reduce((total, b) => total + b[group][field], 0) !== a[group][field]) fail();
+    }
+    const expectedState = a.outcomes.pending ? "incomplete" : a.outcomes.error ? "completed_with_errors" : "completed";
+    if (value.state !== expectedState) fail();
+    const caseFields = ["all_trials_correct_response", "all_trials_scored", "any_wrong_response",
+      "any_no_decision", "decision_flip", "positive_cases_with_any_negative_response",
+      "negative_cases_with_any_positive_response"];
+    const cases = value.case_reliability;
+    if (!keys(cases, caseFields)) fail();
+    for (const name of caseFields) {
+      const b = cases[name];
+      const denominator = name.startsWith("positive_") ? s.positive_records
+        : name.startsWith("negative_") ? s.negative_records : s.records;
+      if (!keys(b, ["lower_count", "upper_count", "denominator", "lower", "upper"]) ||
+          !integer(b.lower_count) || !integer(b.upper_count) || b.lower_count > b.upper_count ||
+          b.upper_count > denominator || b.denominator !== denominator ||
+          b.lower !== (denominator ? b.lower_count / denominator : null) ||
+          b.upper !== (denominator ? b.upper_count / denominator : null) ||
+          (!a.outcomes.pending && b.lower_count !== b.upper_count)) fail();
+    }
+    // Necessary aggregate constraints only: case membership cannot be recovered
+    // from this report. Source reproduction still requires the dataset and rows.
+    const pending = a.outcomes.pending, correct = a.confusion.tp + a.confusion.tn;
+    const wrong = a.confusion.fp + a.confusion.fn, noDecision = a.outcomes.abstained + a.outcomes.error;
+    const possible = (name, events) => {
+      const b = cases[name];
+      if (b.lower_count < Math.ceil(events / s.trials_per_record) || b.lower_count > events ||
+          b.upper_count > events + pending) fail();
+    };
+    possible("any_wrong_response", wrong);
+    possible("any_no_decision", noDecision);
+    possible("positive_cases_with_any_negative_response", a.confusion.fn);
+    possible("negative_cases_with_any_positive_response", a.confusion.fp);
+    const all = cases.all_trials_correct_response, scored = cases.all_trials_scored;
+    const none = cases.any_no_decision, bad = cases.any_wrong_response, flip = cases.decision_flip;
+    for (const edge of ["lower_count", "upper_count"]) {
+      if (cases.positive_cases_with_any_negative_response[edge] +
+          cases.negative_cases_with_any_positive_response[edge] !== bad[edge] ||
+          all[edge] > scored[edge] || flip[edge] > bad[edge]) fail();
+    }
+    if (scored.lower_count + none.upper_count !== s.records || scored.upper_count + none.lower_count !== s.records ||
+        all.lower_count > Math.floor(correct / s.trials_per_record) ||
+        all.upper_count > Math.floor((correct + pending) / s.trials_per_record) ||
+        all.upper_count + bad.lower_count > s.records ||
+        flip.lower_count > Math.min(correct, wrong) || flip.upper_count > Math.min(correct + pending, wrong + pending)) fail();
+    const summary = base("LureBench repeated trials", "Review the attempts, not just the average",
+      `Reported ${value.task === "fraud" ? "fraud" : "AI-authored"} probabilities at threshold ${value.threshold}. Fixed-grid accounting, not future reliability.`, meta);
+    summary.status = `Reported ${value.state.replaceAll("_", " ")} · unverified`;
+    const fraction = r => r.denominator ? `${count(r.numerator)} / ${count(r.denominator)} (${ratio(r.value)})` : "Not measurable (0 / 0)";
+    const caseCount = b => b.denominator ? `${count(b.lower_count)}${b.upper_count === b.lower_count ? "" : `–${count(b.upper_count)}`} / ${count(b.denominator)}` : "No cases in class";
+    const caseNote = pending ? "Reported possible completions of pending slots; not a confidence interval" : "Reported case membership; verify against original outcomes";
+    summary.metrics = [
+      {label: "Detector (self-reported)", value: value.detector.name},
+      {label: "Cases × trials", value: `${count(s.records)} × ${count(s.trials_per_record)}`, note: `${count(s.unique_texts)} unique texts; not independent observations`},
+      {label: "Scored / planned", value: fraction(a.scored_fraction)},
+      {label: "Errors / abstentions / pending", value: `${count(a.outcomes.error)} / ${count(a.outcomes.abstained)} / ${count(pending)}`, note: "No-decision outcomes are not invented binary predictions"},
+      {label: "Correct / all planned attempts", value: fraction(a.correct_response_fraction)},
+      {label: "Answered-only accuracy", value: fraction(a.answered_only_accuracy), note: "May be selection-biased; compare with scored coverage"},
+      {label: "Reported cases with decision flips", value: caseCount(flip), note: caseNote},
+      {label: "Reported all-trials-correct cases", value: caseCount(all), note: caseNote},
+      {label: "Reported cases with any no-decision", value: caseCount(none), note: caseNote},
+      {label: "Positive cases with any negative response", value: caseCount(cases.positive_cases_with_any_negative_response), note: caseNote},
+      {label: "Negative cases with any positive response", value: caseCount(cases.negative_cases_with_any_positive_response), note: caseNote},
+    ];
+    summary.trials = [...value.per_trial].sort((left, right) => left.trial - right.trial).map(b => ({
+      trial: count(b.trial), scored: count(b.outcomes.scored), errors: count(b.outcomes.error),
+      abstained: count(b.outcomes.abstained), pending: count(b.outcomes.pending),
+      correct: fraction(b.correct_response_fraction),
+    }));
+    summary.bindings = [binding("Dataset bytes", value.sources.dataset_sha256),
+      binding("Declared plan bytes", value.sources.plan_sha256), binding("Trial outcomes bytes", value.sources.outcomes_sha256)];
+    summary.privacy = ["This view uploads no files. Bodies and IDs are absent from this report; small counts, model names and unsalted hashes can still identify data."];
+    summary.warnings = [
+      "The browser checks displayed arithmetic and necessary aggregate constraints, not source hashes or per-case membership. Run lurebench verify-trials with the original dataset, plan, outcomes and report.",
+      "Pending ranges concern completion of this fixed grid, not confidence intervals or future trials. Errors and abstentions remain no-decisions; answered-only accuracy can be selection-biased.",
+      "Completed accounting or matching replay is not a performance pass. Execution, labels, model configuration, independence and representative sampling are not authenticated; no deployment approval follows.",
+    ];
+    return summary;
+  }
+
   function predictionImportSummary(value, meta) {
     const fail = () => { throw new Error("Invalid external prediction import"); };
     const keys = (o, expected) => o && typeof o === "object" && !Array.isArray(o) &&
@@ -2689,7 +2833,8 @@
     const meta = unwrap(value);
     const statement = meta.statement;
     let summary;
-    if (statement.schema === "lurebench-prediction-import-v1") summary = predictionImportSummary(statement, meta);
+    if (statement.schema === "lurebench-trial-report-v1") summary = trialReportSummary(statement, meta);
+    else if (statement.schema === "lurebench-prediction-import-v1") summary = predictionImportSummary(statement, meta);
     else if (statement.analysis === "planned_baseline_detector_comparisons") summary = panelSummary(statement, meta);
     else if (statement.analysis === "detector_cluster_uncertainty") summary = uncertaintySummary(statement, meta);
     else if (statement.predicateType) summary = statementSummary(statement, meta);

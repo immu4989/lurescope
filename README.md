@@ -52,6 +52,7 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 **[Create a LureEval receipt →](docs/LUREEVAL.md)** ·
 **[Explore evidence in-browser →](https://immu4989.github.io/lurescope/#evidence)** ·
 **[Inspect lineage-aware detector uncertainty (unreleased) →](docs/EVIDENCE_EXPLORER.md)** ·
+[Review repeated-trial outcomes (unreleased)](docs/EVIDENCE_EXPLORER.md#repeated-trial-report-claims) ·
 **[Verify the Golden Pilot →](examples/shadow-pilot/README.md)** ·
 **[Pre-register a Pilot Gate →](docs/PILOT_GATE.md)** ·
 **[Plan analyst review capacity (unreleased) →](docs/CAPACITY_PLANNING.md)** ·

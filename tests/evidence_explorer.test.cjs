@@ -5,6 +5,98 @@ const explorer = require("../lurescope/static/evidence-explorer.js");
 
 const sha = character => character.repeat(64);
 
+const trialFixture = () => structuredClone(require('./fixtures/trial-report.json'));
+
+test('repeated trials retain errors, coverage and flips without a pass claim', () => {
+  const summary = explorer.parseArtifact(JSON.stringify(trialFixture()));
+  assert.equal(summary.kind, 'LureBench repeated trials');
+  assert.equal(summary.status, 'Reported completed with errors · unverified');
+  assert.equal(summary.tone, 'neutral');
+  assert.equal(summary.signature.authenticated, false);
+  assert.equal(summary.bindings.length, 3);
+  assert.equal(summary.trials.length, 3);
+  assert.deepEqual(summary.trials.map(row => row.errors), ['0', '0', '1']);
+  assert.ok(summary.metrics.some(m => m.label === 'Correct / all planned attempts' && m.value === '6 / 12 (50.0%)'));
+  assert.ok(summary.metrics.some(m => m.label === 'Answered-only accuracy' && m.value === '6 / 10 (60.0%)'));
+  assert.ok(summary.metrics.some(m => m.label.includes('decision flips') && m.value === '1 / 4'));
+  assert.ok(summary.warnings.some(w => w.includes('verify-trials')));
+  assert.ok(summary.warnings.some(w => w.includes('not confidence intervals')));
+  assert.ok(summary.warnings.some(w => w.includes('not a performance pass')));
+  assert.ok(!JSON.stringify(summary).includes('synthetic-0'));
+});
+
+test('repeated-trial display rejects contradictory shapes, counts, rates and bounds', () => {
+  for (const mutate of [
+    r => r.task = 'correctness', r => r.threshold = true, r => r.threshold = NaN,
+    r => r.threshold = 1.1, r => r.extra = 'private', r => r.state = 'completed',
+    r => r.detector.name = '', r => r.detector.context = '\ud800',
+    r => r.detector.secret = 'private', r => r.sources.dataset_sha256 = 'bad',
+    r => r.sources.path = '/private', r => r.study.records = 0,
+    r => r.study.records = 10001, r => r.study.unique_texts = 5,
+    r => r.study.positive_records = 1, r => r.study.trials_per_record = true,
+    r => r.study.trials_per_record = 101, r => r.attempts.outcomes.error = 0,
+    r => r.attempts.errors.timeout = 0, r => r.attempts.confusion.tp = '4',
+    r => r.attempts.confusion.tp = true, r => r.attempts.confusion.fn = -1,
+    r => r.attempts.answered_only_accuracy.value = 1,
+    r => r.attempts.scored_fraction.numerator = 12,
+    r => r.attempts.correct_response_fraction.denominator = 10,
+    r => r.per_trial.pop(), r => r.per_trial[0].trial = 0,
+    r => r.per_trial[0].trial = true, r => r.per_trial[0].trial = 2,
+    r => r.per_trial[0].outcomes.pending = 1,
+    r => r.per_trial[0].correct_response_fraction.value = .2,
+    r => r.case_reliability.decision_flip.upper_count = 2,
+    r => r.case_reliability.decision_flip.lower = 0,
+    r => r.case_reliability.any_wrong_response.denominator = 8,
+    r => r.case_reliability.all_trials_correct_response.lower_count = true,
+    r => r.bounds_semantics = 'confidence_interval', r => r.limitations = [],
+    r => delete r.attempts, r => r.per_trial[0] = null,
+  ]) {
+    const report = trialFixture();
+    mutate(report);
+    assert.throws(() => explorer.summarizeArtifact(report), /Invalid repeated-trial report/);
+  }
+});
+
+test('per-trial ordering is explicit and supplied reports are not modified', () => {
+  const report = trialFixture();
+  report.per_trial.reverse();
+  const before = JSON.stringify(report);
+  assert.deepEqual(explorer.summarizeArtifact(report).trials.map(row => row.trial), ['1', '2', '3']);
+  assert.equal(JSON.stringify(report), before);
+});
+
+test('locally coherent trial fields still reject impossible aggregate relationships', () => {
+  const setBound = (r, key, lower, upper = lower) => {
+    const b = r.case_reliability[key];
+    Object.assign(b, {lower_count: lower, upper_count: upper,
+      lower: b.denominator ? lower / b.denominator : null,
+      upper: b.denominator ? upper / b.denominator : null});
+  };
+  for (const mutate of [
+    r => setBound(r, 'any_wrong_response', 0),
+    r => setBound(r, 'positive_cases_with_any_negative_response', 0),
+    r => setBound(r, 'any_no_decision', 0),
+    r => setBound(r, 'all_trials_scored', 4),
+    r => setBound(r, 'all_trials_correct_response', 4),
+    r => setBound(r, 'decision_flip', 3),
+    r => Object.assign(r.per_trial[2].errors, {timeout: 0, other: 1}),
+    r => { r.per_trial[0].confusion.tp = 1; r.per_trial[0].confusion.tn = 2;
+      r.per_trial[0].confusion.fp = 1; r.per_trial[0].confusion.fn = 0; },
+  ]) {
+    const report = trialFixture(); mutate(report);
+    assert.throws(() => explorer.summarizeArtifact(report), /Invalid repeated-trial report/);
+  }
+});
+
+test('a signature envelope cannot promote trial claims into authenticated results', () => {
+  const summary = explorer.summarizeArtifact({payloadType: 'application/vnd.in-toto+json',
+    payload: Buffer.from(JSON.stringify(trialFixture())).toString('base64'),
+    signatures: [{keyid: 'untrusted', sig: Buffer.from('unverified').toString('base64')}]});
+  assert.equal(summary.signature.authenticated, false);
+  assert.equal(summary.tone, 'neutral');
+  assert.ok(summary.status.endsWith('unverified'));
+});
+
 const predictionFixture = () => structuredClone(require('./fixtures/prediction-import.json'));
 
 test('external prediction import displays counts and source bindings without authenticating them', () => {
@@ -170,9 +262,11 @@ test('browser-global path accepts the same producer fixture as Node', () => {
   const vm = require('node:vm');
   const context = {TextEncoder, TextDecoder, atob, btoa};
   vm.runInNewContext(fs.readFileSync(require.resolve('../lurescope/static/evidence-explorer.js'), 'utf8'), context);
-  const fixture = JSON.stringify(uncertaintyFixture());
-  assert.deepEqual(JSON.parse(JSON.stringify(context.LureScopeEvidence.parseArtifact(fixture))),
-    explorer.parseArtifact(fixture));
+  for (const value of [uncertaintyFixture(), trialFixture()]) {
+    const fixture = JSON.stringify(value);
+    assert.deepEqual(JSON.parse(JSON.stringify(context.LureScopeEvidence.parseArtifact(fixture))),
+      explorer.parseArtifact(fixture));
+  }
 });
 
 test('strict JSON rejects ambiguous keys, resource excess, invalid Unicode and numbers', () => {

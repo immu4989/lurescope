@@ -45,6 +45,18 @@ assert.equal(prediction.kind, "External prediction import");
 assert.equal(prediction.status, "Import claim · unverified");
 assert.equal(prediction.signature.authenticated, false);
 assert.equal(prediction.bindings.length, 4);
+const trialFixture = fs.readFileSync(path.join(__dirname, "../tests/fixtures/trial-report.json"), "utf8");
+const trialSummary = evidence.parseArtifact(trialFixture);
+assert.equal(trialSummary.kind, "LureBench repeated trials");
+assert.equal(trialSummary.status, "Reported completed with errors · unverified");
+assert.equal(trialSummary.tone, "neutral");
+assert.equal(trialSummary.signature.authenticated, false);
+assert.deepEqual(trialSummary.trials.map(row => row.errors), ["0", "0", "1"]);
+assert.ok(trialSummary.metrics.some(m => m.label.includes("decision flips") && m.value === "1 / 4"));
+assert.ok(trialSummary.warnings.some(w => w.includes("verify-trials")));
+const invalidTrial = JSON.parse(trialFixture);
+invalidTrial.attempts.scored_fraction.value = 1;
+assert.throws(() => evidence.summarizeArtifact(invalidTrial), /Invalid repeated-trial report/);
 const gate = evidence.summarizeArtifact({
   schema: "https://github.com/immu4989/lurescope/spec/pilot-gate/v1",
   verdict: "pass", metrics: {}, failed_checks: ["contradictory"], limitations: [],

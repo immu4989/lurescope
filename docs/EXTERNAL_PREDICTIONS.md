@@ -9,8 +9,10 @@ For multiple executions of the same cases, the paired source branch now provides
 [explicit repeated-trial accounting](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/REPEATED_TRIALS.md).
 It preserves errors, abstentions and pending slots without flattening trials into
 the single-outcome cache. Its bounds concern unfinished scheduled work, not future
-reliability. LureScope does not natively validate those new reports; use the producer's
-`verify-trials` CLI and retain the evidence alongside the approved pilot.
+reliability. LureScope's local [repeated-trial view](EVIDENCE_EXPLORER.md#repeated-trial-report-claims)
+checks displayed arithmetic and shows per-trial counts, but cannot verify source
+bindings or case membership. Use the producer's `verify-trials` CLI and retain
+the evidence alongside the approved pilot.
 
 ## Try it with synthetic data
 
@@ -45,6 +47,28 @@ general vendor log parsing is not claimed. A correctness or safety grader score
 is not automatically a fraud probability. Run `verify-inspect-predictions` against
 the retained original log before importing, then keep the existing import and
 panel replay checks. LureScope does not parse or authenticate Inspect logs.
+
+For repeated epochs, the matching local LureBench source additionally offers
+`convert-inspect-trials` and `verify-inspect-trials`. Its separate declared
+0.3.291 profile binds a predeclared trial plan and preserves the complete
+case/epoch grid, including native sample errors without scores; it does not use
+aggregate epoch means. Follow the “Individual epochs into a trial study” section
+in the producer's `docs/INSPECT_BRIDGE.md`, then `evaluate-trials` and
+`verify-trials`. Partial runs, unscored sentinels and unsupported failure semantics
+reject rather than disappear. These bundles are **not** prediction-import
+receipts or source-verified browser evidence; retain them separately. The browser
+accepts the downstream `lurebench-trial-report-v1` from `evaluate-trials`, not the
+Inspect log, conversion bundle or plan. No installed public-producer compatibility,
+Inspect runtime execution or deployment approval is added by this workflow.
+
+The matching producer also offers `compare-trials` and
+`verify-trial-comparison` for two full grids on the same dataset, task, threshold
+and trial count. That source-based comparison retains case IDs, labels and
+separate new/recovered patterns, including unresolved pending evidence; it does
+not pair trial ordinals or infer significance. Follow the producer's
+`docs/REPEATED_TRIALS.md`. The comparison is more identifying than an aggregate
+trial report and is **not supported by this browser view**. Keep it private and
+use the producer's CLI replay rather than renaming its schema for display.
 
 ## What this view does and does not verify
 

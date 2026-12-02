@@ -1,5 +1,61 @@
 # Browser Evidence Explorer
 
+## Repeated-trial report claims
+
+**Unreleased, local source-branch view.** Open a producer-generated
+`lurebench-trial-report-v1` report in **Evidence JSON** to review attempts without
+turning them into a single average. The view shows scored coverage, errors,
+abstentions, pending slots, correct responses over all planned attempts, and
+answered-only accuracy. Reported case-level decision flips and all-trials-correct
+counts stay separate. An expandable, keyboard-accessible table retains each
+trial's outcome counts; no report or source message is uploaded.
+
+[NIST AI 800-3](https://www.nist.gov/publications/expanding-ai-evaluation-toolbox-statistical-models)
+distinguishes fixed-benchmark performance from generalized accuracy. This view
+describes the declared finite grid; it does not fit the paper's statistical
+models or infer future reliability. [Inspect's epoch reductions](https://inspect.aisi.org.uk/metrics.html#reducing-epochs)
+can combine multiple attempts per case. The producer's separate Inspect adapter
+uses individual samples; this viewer consumes the resulting trial report, not
+Inspect logs or reduced metric summaries. Neither source endorses this project.
+
+Try the synthetic producer tutorial in a reviewed LureBench checkout:
+
+```sh
+python scripts/run_trial_demo.py --out ./trial-demo
+lurebench verify-trials --dataset trial-demo/messages.jsonl \
+  --plan trial-demo/study/plan.json --outcomes trial-demo/synthetic-outcomes.json \
+  --report trial-demo/report.json
+```
+
+Then run this LureScope source locally and choose `trial-demo/report.json` in
+Evidence JSON. Twelve fixed synthetic attempts contain ten scores, one abstention
+and one error; one case has a decision flip. These are deliberately illustrative
+values, not actual model performance. `tests/fixtures/trial-report.json` is the
+exact producer report for this tutorial; a paired test regenerates all bytes.
+
+The display checks exact supported fields, safe integer bounds, class totals,
+status/error/confusion sums, per-trial totals, ratios, reported state and necessary
+aggregate constraints on case counts. Declared absent classes and zero answered
+denominators remain unavailable, not zero risk or perfect accuracy. Pending
+ranges describe possible completions of unfinished slots, **not confidence
+intervals**. No-decision responses are never converted into binary predictions.
+
+These checks cannot recover per-case membership from aggregate counts or prove
+that a plausible report came from the supplied sources. Status remains
+**reported/unverified** with neutral styling, even when accounting is complete,
+all scores are correct, or a DSSE signature is present. Keep the original dataset,
+plan and outcomes; `lurebench verify-trials` reproduces every report field from
+those sources. It still does not authenticate execution, labels, model identity,
+independence, representative sampling, calibration or deployment permission.
+
+The existing 8 MiB strict browser intake applies; trial reports additionally
+require 1–10,000 cases, 2–100 trials and at most 50,000 slots. IDs and bodies are
+absent from this report, but small counts, names and unsalted hashes can remain
+sensitive. No provider access, new inference or automatic upload occurs. Use
+approved data handling; a browser-readable report is not anonymized evidence.
+
+## Other evidence views
+
 Unreleased [LureProof risk views](LUREPROOF.md) now also label risk as
 **reported/unverified**, with neutral styling. They reject contradictory
 displayed score/context/risk/label/flag/count claims, but do not validate the

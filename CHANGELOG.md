@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a local repeated-trial evidence view with outcome coverage, reported case
+  patterns and per-trial counts. Reject contradictory displayed arithmetic;
+  keep pending ranges distinct from confidence intervals and every result
+  reported/unverified. Source reproduction remains a separate producer CLI check.
+
 - Add offline retained Dependabot-alert comparison and exact report replay against
   a reviewed universal lock. Preserve unresolved findings and unsupported cases;
   distinguish proposed-branch versions from default-branch alert resolution.

@@ -23,6 +23,7 @@ REQUIRED = (
     "tests/capacity_planner.test.cjs", "tests/capacity_ui.test.cjs",
     "tests/fixtures/cluster-uncertainty.json",
     "tests/fixtures/prediction-import.json",
+    "tests/fixtures/trial-report.json", "tests/test_browser_trials.py",
     "tests/fixtures/authentication-results.json",
     "tests/test_browser_email_risk.py",
 )
