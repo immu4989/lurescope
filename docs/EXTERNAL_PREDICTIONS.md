@@ -34,9 +34,12 @@ threshold, trial count and ordered group declaration. They preserve newly
 worsened cases separately from recoveries within each group, including when
 the pooled score improves. Use both original plans, both outcome files and both
 slice declarations; changed cohorts are rejected, not silently intersected.
-This comparison is also private, descriptive and unsupported by the browser
-and current compatibility profile. See the producer guide for exact commands
-and the distinction between accounting completion and performance acceptance.
+This comparison is also private and descriptive. The unreleased browser now
+[displays group comparisons](EVIDENCE_EXPLORER.md#cross-run-operational-group-comparison-claims)
+without authenticating their sources or selecting a winner. The current
+compatibility profile does not probe this format. See the producer guide for
+exact commands and the distinction between accounting completion and performance
+acceptance.
 
 ## Try it with synthetic data
 

@@ -89,6 +89,7 @@ packages = [
 
 [tool.setuptools.package-data]
 lurescope = [
+  "security-constraints.txt",
   "static/*.html",
   "static/*.js",
   "static/*.json",

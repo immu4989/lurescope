@@ -3,6 +3,7 @@ include CONTRIBUTING.md
 include CITATION.cff
 include CODE_OF_CONDUCT.md
 include SECURITY.md
+include lurescope/security-constraints.txt
 include uv.lock
 include build-requirements.in
 include build-requirements.txt
@@ -23,6 +24,7 @@ include tests/fixtures/cluster-uncertainty.json
 include tests/fixtures/prediction-import.json
 include tests/fixtures/trial-report.json
 include tests/fixtures/trial-slice-report.json
+include tests/fixtures/trial-slice-comparison.json
 include tests/fixtures/authentication-results.json
 include tests/producer-contract.json
 include tests/PRODUCER_CONTRACT.md

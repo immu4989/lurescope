@@ -25,6 +25,7 @@ REQUIRED = (
     "tests/fixtures/prediction-import.json",
     "tests/fixtures/trial-report.json", "tests/test_browser_trials.py",
     "tests/fixtures/trial-slice-report.json", "tests/test_browser_trial_slices.py",
+    "tests/fixtures/trial-slice-comparison.json", "tests/test_browser_trial_slice_comparison.py",
     "tests/fixtures/authentication-results.json",
     "tests/test_browser_email_risk.py",
 )

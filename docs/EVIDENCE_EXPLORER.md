@@ -79,9 +79,47 @@ The bounded browser profile supports up to 32 declared groups plus the three
 unclassified buckets, 100 trials and 50,000 planned observations, subject to the
 8 MiB file limit. The producer's larger file allowance is not a browser promise.
 Names, small counts and unsalted hashes may identify sensitive populations;
-reports are not anonymized and are not automatically uploaded. The cross-run
-`lurebench-trial-slice-comparison-v1` format remains CLI-only. These new views
+reports are not anonymized and are not automatically uploaded. These new views
 are not additional probes in the seven-check producer compatibility profile.
+
+## Cross-run operational-group comparison claims
+
+**Unreleased, source-branch view.** Open the producer's
+`lurebench-trial-slice-comparison-v1` report in **Evidence JSON**. The whole-study
+total and every declared/unclassified group remain visible. Side-by-side outcomes
+retain scored coverage, correct/planned rates, answered accuracy and nonresponses.
+Newly wrong and removed-wrong cases appear in separate columns. Removed wrong
+does not necessarily mean correct: the candidate may abstain or error, so inspect
+nonresponses and correct/planned counts as well. Unresolved pattern
+cases never become zero changes. Expected empty groups remain `no records`.
+
+Expandable tables retain all nine overlapping pattern-change categories and all
+five within-case frequency metrics, including expected-class counts. Frequency
+directions describe numbers of cases whose candidate-minus-baseline counts
+increased, decreased, stayed unchanged or remain unresolved under pending
+completions. They are not net improvements, paired trial randomization, confidence
+intervals or universal benefit/harm judgments. Do not sum overlapping pattern
+categories or subtract removed-wrong cases into a safety score.
+
+The browser checks bounded shapes, rate arithmetic, outcome accounting, pattern
+transition marginals, necessary pending-bound constraints, class totals and
+group-to-study reconciliation. It cannot reconstruct same-case membership or
+all joint relationships, check source bytes or authenticate detector execution.
+Use `lurebench verify-trial-slice-comparison` with the original dataset, both
+plans, both outcome files, both slice declarations and the report. Plausible
+counts, a present signature or successful replay never become a deployment pass.
+
+The same 8 MiB/125,000-value browser limits apply. No upload, new inference,
+automatic group inference, suppression or publication is performed. Names,
+small counts and hashes can remain identifying. This view does not extend the
+seven-probe producer compatibility profile or establish public-release support.
+
+The distinction between fixed-benchmark and generalized performance follows
+the motivation in [NIST AI 800-3](https://www.nist.gov/publications/expanding-ai-evaluation-toolbox-statistical-models),
+not an implementation of its statistical model. Tables use semantic captions and
+row/column headers following [W3C's table guidance](https://www.w3.org/WAI/tutorials/tables/).
+Keyboard-focusable scroll regions retain wide tables on narrow screens; this is
+not a full accessibility-conformance or assistive-technology audit.
 
 ## Other evidence views
 

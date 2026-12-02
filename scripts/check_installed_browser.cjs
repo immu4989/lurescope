@@ -71,6 +71,22 @@ assert.ok(groupSummary.warnings.some(w => w.includes("verify-trial-slices")));
 const invalidGroup = JSON.parse(groupFixture);
 invalidGroup.coverage.all_records_in_declared_values = true;
 assert.throws(() => evidence.summarizeArtifact(invalidGroup), /Invalid operational-group report/);
+const groupComparisonFixture = fs.readFileSync(path.join(__dirname, "../tests/fixtures/trial-slice-comparison.json"), "utf8");
+const comparedGroups = evidence.parseArtifact(groupComparisonFixture);
+assert.equal(comparedGroups.kind, "LureBench group comparison");
+assert.equal(comparedGroups.tone, "neutral");
+assert.equal(comparedGroups.signature.authenticated, false);
+assert.equal(comparedGroups.comparisons.length, 7);
+assert.equal(comparedGroups.comparisons[1].newWrong, "1");
+assert.equal(comparedGroups.comparisons[1].removedWrong, "1");
+assert.equal(comparedGroups.comparisons[3].state, "no records");
+assert.equal(comparedGroups.comparisons[4].unresolved, "1");
+assert.equal(comparedGroups.patternChanges.length, 63);
+assert.equal(comparedGroups.frequencyChanges.length, 35);
+assert.ok(comparedGroups.warnings.some(w => w.includes("verify-trial-slice-comparison")));
+const invalidComparison = JSON.parse(groupComparisonFixture);
+invalidComparison.groups[0].case_changes.new_any_wrong_response = 0;
+assert.throws(() => evidence.summarizeArtifact(invalidComparison), /Invalid operational-group comparison/);
 const gate = evidence.summarizeArtifact({
   schema: "https://github.com/immu4989/lurescope/spec/pilot-gate/v1",
   verdict: "pass", metrics: {}, failed_checks: ["contradictory"], limitations: [],

@@ -2710,6 +2710,228 @@
     return summary;
   }
 
+  function trialSliceComparisonSummary(value, meta) {
+    const fail = () => { throw new Error("Invalid operational-group comparison display claims"); };
+    const keys = (o, names) => o && typeof o === "object" && !Array.isArray(o) &&
+      JSON.stringify(Object.keys(o).sort()) === JSON.stringify(names.slice().sort());
+    const integer = n => Number.isSafeInteger(n) && n >= 0 && n <= 50_000;
+    const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
+    const bounded = s => typeof s === "string" && s.trim().length > 0 && Array.from(s).length <= 256 &&
+      !/[\u0000-\u001f\u007f\ud800-\udfff]/u.test(s);
+    const features = ["all_trials_correct_response", "all_trials_scored", "any_wrong_response", "any_no_decision", "decision_flip"];
+    const states = ["absent", "present", "unresolved"];
+    const metrics = ["correct", "wrong", "abstained", "error", "no_decision"];
+    const directions = ["increased", "decreased", "unchanged", "unresolved"];
+    const changes = ["lost_all_trials_correct", "gained_all_trials_correct", "new_any_wrong_response",
+      "removed_any_wrong_response", "new_any_no_decision", "removed_any_no_decision",
+      "new_decision_flip", "removed_decision_flip", "unresolved_pattern_comparison"];
+    const changeFields = ["case_changes", "by_expected_class", "pattern_transitions", "count_change_summary", "count_changes_by_expected_class"];
+    const sources = ["dataset", "baseline_plan", "baseline_outcomes", "baseline_slices", "candidate_plan", "candidate_outcomes", "candidate_slices"];
+    const limitations = [
+      "finite_same_case_same_partition_comparison_not_population_or_causal_inference",
+      "same_declared_task_threshold_trial_count_not_proof_of_matched_execution",
+      "trial_ordinals_are_not_paired_randomness_or_independent_attempts",
+      "case_changes_overlap_and_worsened_cases_are_not_cancelled_by_recoveries",
+      "count_directions_describe_marginal_pending_completion_bounds_not_significance",
+      "empty_groups_and_unclassified_attributes_remain_visible_not_evidence_of_no_harm",
+      "group_definitions_labels_and_execution_are_supplied_not_authenticated",
+      "declared_values_counts_contexts_and_hashes_are_sensitive_not_anonymized",
+      "no_group_inference_suppression_winner_selection_or_fairness_certification",
+      "quiescent_trusted_inputs_not_atomic_capture_or_hostile_filesystem_safety",
+      "matching_replay_or_complete_coverage_is_not_a_deployment_pass",
+    ];
+    if (!keys(value, ["schema", "state", "task", "threshold", "pairing", "field", "sources", "coverage", "groups", "overall", "limitations"]) ||
+        !["fraud", "provenance"].includes(value.task) || typeof value.threshold !== "number" ||
+        !Number.isFinite(value.threshold) || value.threshold < 0 || value.threshold > 1 ||
+        value.pairing !== "same_cases_and_partition_not_trialwise_randomization" ||
+        typeof value.field !== "string" || !/^(language|channel|typology|source|generator|meta\.[A-Za-z][A-Za-z0-9_]{0,63})$/.test(value.field) ||
+        !keys(value.sources, sources.map(s => s + "_sha256")) || !Object.values(value.sources).every(digest) ||
+        JSON.stringify(value.limitations) !== JSON.stringify(limitations) ||
+        !Array.isArray(value.groups) || value.groups.length < 4 || value.groups.length > 35 ||
+        !keys(value.coverage, ["declared", "missing", "invalid", "unlisted", "all_records_in_declared_values", "empty_declared_values"]) ||
+        !keys(value.overall, ["study", "baseline", "candidate", ...changeFields])) fail();
+    const bucketKeys = {outcomes: ["scored", "abstained", "error", "pending"],
+      errors: ["timeout", "invalid_output", "unavailable", "other"], confusion: ["tp", "fp", "tn", "fn"]};
+    const rate = (r, n, d) => {
+      if (!keys(r, ["numerator", "denominator", "value"]) || r.numerator !== n || r.denominator !== d ||
+          r.value !== (d ? n / d : null)) fail();
+    };
+    const counts = (o, names, maximum) => {
+      if (!keys(o, names) || !Object.values(o).every(n => integer(n) && n <= maximum)) fail();
+    };
+    const check = (row, whole) => {
+      const s = row.study;
+      if (!keys(s, ["records", "unique_texts", "positive_records", "negative_records", "trials_per_record"]) ||
+          !Object.values(s).every(integer) || s.records < (whole ? 1 : 0) || s.records > 10000 ||
+          s.unique_texts < (s.records ? 1 : 0) || s.unique_texts > s.records ||
+          s.positive_records + s.negative_records !== s.records || s.trials_per_record < 2 || s.trials_per_record > 100 ||
+          s.records * s.trials_per_record > 50_000) fail();
+      for (const side of ["baseline", "candidate"]) {
+        const run = row[side], a = run && run.attempts;
+        if (!keys(run, whole ? ["detector", "state", "attempts"] : ["state", "attempts", "case_reliability"]) ||
+            (whole && (!keys(run.detector, ["name", "context"]) || !Object.values(run.detector).every(bounded))) ||
+            !keys(a, ["outcomes", "errors", "confusion", "planned_observations", "scored_fraction", "correct_response_fraction", "answered_only_accuracy"])) fail();
+        for (const [name, fields] of Object.entries(bucketKeys)) counts(a[name], fields, s.records * s.trials_per_record);
+        if (a.planned_observations !== s.records * s.trials_per_record || sum(a.outcomes) !== a.planned_observations ||
+            sum(a.errors) !== a.outcomes.error || sum(a.confusion) !== a.outcomes.scored ||
+            a.confusion.tp + a.confusion.fn > s.positive_records * s.trials_per_record ||
+            a.confusion.tn + a.confusion.fp > s.negative_records * s.trials_per_record) fail();
+        rate(a.scored_fraction, a.outcomes.scored, a.planned_observations);
+        rate(a.correct_response_fraction, a.confusion.tp + a.confusion.tn, a.planned_observations);
+        rate(a.answered_only_accuracy, a.confusion.tp + a.confusion.tn, a.outcomes.scored);
+        const state = !s.records ? "no_records" : a.outcomes.pending ? "incomplete" : a.outcomes.error ? "completed_with_errors" : "completed";
+        if (run.state !== state) fail();
+        if (!whole) {
+          const caseKeys = [...features, "positive_cases_with_any_negative_response", "negative_cases_with_any_positive_response"];
+          if (!keys(run.case_reliability, caseKeys)) fail();
+          for (const name of caseKeys) {
+            const b = run.case_reliability[name];
+            const denominator = name.startsWith("positive_") ? s.positive_records : name.startsWith("negative_") ? s.negative_records : s.records;
+            if (!keys(b, ["lower_count", "upper_count", "denominator", "lower", "upper"]) ||
+                !integer(b.lower_count) || !integer(b.upper_count) || b.lower_count > b.upper_count || b.upper_count > denominator ||
+                b.denominator !== denominator || b.lower !== (denominator ? b.lower_count / denominator : null) ||
+                b.upper !== (denominator ? b.upper_count / denominator : null) || (!a.outcomes.pending && b.lower_count !== b.upper_count)) fail();
+          }
+          const c = run.case_reliability, pending = a.outcomes.pending;
+          const correct = a.confusion.tp + a.confusion.tn, wrong = a.confusion.fp + a.confusion.fn;
+          for (const [name, events] of [["any_wrong_response", wrong], ["any_no_decision", a.outcomes.abstained + a.outcomes.error],
+            ["positive_cases_with_any_negative_response", a.confusion.fn], ["negative_cases_with_any_positive_response", a.confusion.fp]]) {
+            if (c[name].lower_count < Math.ceil(events / s.trials_per_record) || c[name].lower_count > events || c[name].upper_count > events + pending) fail();
+          }
+          for (const edge of ["lower_count", "upper_count"]) {
+            if (c.positive_cases_with_any_negative_response[edge] + c.negative_cases_with_any_positive_response[edge] !== c.any_wrong_response[edge] ||
+                c.all_trials_correct_response[edge] > c.all_trials_scored[edge] || c.decision_flip[edge] > c.any_wrong_response[edge]) fail();
+          }
+          if (c.all_trials_scored.lower_count + c.any_no_decision.upper_count !== s.records ||
+              c.all_trials_scored.upper_count + c.any_no_decision.lower_count !== s.records ||
+              c.all_trials_correct_response.lower_count > Math.floor(correct / s.trials_per_record) ||
+              c.all_trials_correct_response.upper_count > Math.floor((correct + pending) / s.trials_per_record) ||
+              c.all_trials_correct_response.upper_count + c.any_wrong_response.lower_count > s.records ||
+              c.decision_flip.lower_count > Math.min(correct, wrong) || c.decision_flip.upper_count > Math.min(correct + pending, wrong + pending)) fail();
+        }
+      }
+      const expectedState = !s.records ? "no_records" : [row.baseline.state, row.candidate.state].includes("incomplete") ? "incomplete" :
+        [row.baseline.state, row.candidate.state].includes("completed_with_errors") ? "completed_with_errors" : "completed";
+      if ((whole ? value.state : row.state) !== expectedState) fail();
+      counts(row.case_changes, changes, s.records);
+      if (!keys(row.by_expected_class, ["negative", "positive"]) || !keys(row.count_changes_by_expected_class, ["negative", "positive"])) fail();
+      for (const label of ["negative", "positive"]) {
+        const n = s[label + "_records"], byClass = row.by_expected_class[label], frequency = row.count_changes_by_expected_class[label];
+        counts(byClass, ["cases", ...changes], n);
+        if (byClass.cases !== n || !keys(frequency, ["cases", "directions"]) || frequency.cases !== n) fail();
+      }
+      for (const change of changes) if (row.by_expected_class.negative[change] + row.by_expected_class.positive[change] !== row.case_changes[change]) fail();
+      for (const [summary, n] of [[row.count_change_summary, s.records], ...["negative", "positive"].map(label => [row.count_changes_by_expected_class[label].directions, s[label + "_records"]])]) {
+        if (!keys(summary, metrics)) fail();
+        for (const metric of metrics) {
+          counts(summary[metric], directions, n);
+          if (sum(summary[metric]) !== n || (!row.baseline.attempts.outcomes.pending && !row.candidate.attempts.outcomes.pending && summary[metric].unresolved)) fail();
+        }
+      }
+      for (const metric of metrics) for (const direction of directions) {
+        if (row.count_changes_by_expected_class.negative.directions[metric][direction] + row.count_changes_by_expected_class.positive.directions[metric][direction] !== row.count_change_summary[metric][direction]) fail();
+      }
+      const eventCount = (a, metric) => metric === "correct" ? a.confusion.tp + a.confusion.tn :
+        metric === "wrong" ? a.confusion.fp + a.confusion.fn : metric === "no_decision" ? a.outcomes.abstained + a.outcomes.error : a.outcomes[metric];
+      for (const metric of metrics) {
+        const d = row.count_change_summary[metric], left = row.baseline.attempts, right = row.candidate.attempts;
+        const delta = eventCount(right, metric) - eventCount(left, metric), t = s.trials_per_record;
+        if (d.increased > eventCount(right, metric) + right.outcomes.pending ||
+            d.decreased > eventCount(left, metric) + left.outcomes.pending ||
+            d.unresolved > left.outcomes.pending + right.outcomes.pending ||
+            delta + right.outcomes.pending < d.increased - t * (d.decreased + d.unresolved) ||
+            delta - left.outcomes.pending > t * (d.increased + d.unresolved) - d.decreased) fail();
+      }
+      if (!keys(row.pattern_transitions, features)) fail();
+      const unresolved = [];
+      for (const feature of features) {
+        const matrix = row.pattern_transitions[feature];
+        if (!keys(matrix, states)) fail();
+        for (const state of states) counts(matrix[state], states, s.records);
+        if (states.reduce((total, state) => total + sum(matrix[state]), 0) !== s.records) fail();
+        const left = {absent: sum(matrix.absent), present: sum(matrix.present), unresolved: sum(matrix.unresolved)};
+        const right = Object.fromEntries(states.map(state => [state, states.reduce((total, previous) => total + matrix[previous][state], 0)]));
+        for (const [side, marginal] of [["baseline", left], ["candidate", right]]) {
+          if (!row[side].attempts.outcomes.pending && marginal.unresolved) fail();
+          if (!whole) {
+            const bounds = row[side].case_reliability[feature];
+            if (bounds.lower_count !== marginal.present || bounds.upper_count !== marginal.present + marginal.unresolved) fail();
+          }
+        }
+        unresolved.push(left.unresolved + right.unresolved - matrix.unresolved.unresolved);
+        const mapping = {all_trials_correct_response: ["gained_all_trials_correct", "lost_all_trials_correct"],
+          any_wrong_response: ["new_any_wrong_response", "removed_any_wrong_response"],
+          any_no_decision: ["new_any_no_decision", "removed_any_no_decision"], decision_flip: ["new_decision_flip", "removed_decision_flip"]}[feature];
+        if (mapping && (row.case_changes[mapping[0]] !== matrix.absent.present || row.case_changes[mapping[1]] !== matrix.present.absent)) fail();
+      }
+      const unknown = row.case_changes.unresolved_pattern_comparison;
+      if (unknown < Math.max(...unresolved) || unknown > Math.min(s.records,
+          row.baseline.attempts.outcomes.pending + row.candidate.attempts.outcomes.pending,
+          unresolved.reduce((a, b) => a + b, 0))) fail();
+    };
+    check(value.overall, true);
+    const seen = new Set(), declared = value.groups.length - 3;
+    for (const [index, row] of value.groups.entries()) {
+      if (!keys(row, ["kind", "value", "study", "state", "baseline", "candidate", ...changeFields])) fail();
+      if (index < declared) {
+        if (row.kind !== "declared" || !bounded(row.value) || seen.has(row.value)) fail();
+        seen.add(row.value);
+      } else if (row.kind !== ["missing", "invalid", "unlisted"][index - declared] || row.value !== null) fail();
+      check(row, false);
+      if (row.study.trials_per_record !== value.overall.study.trials_per_record || row.study.unique_texts > value.overall.study.unique_texts) fail();
+    }
+    const total = select => value.groups.reduce((n, row) => n + select(row), 0);
+    for (const name of ["records", "positive_records", "negative_records"]) if (total(r => r.study[name]) !== value.overall.study[name]) fail();
+    if (total(r => r.study.unique_texts) < value.overall.study.unique_texts) fail();
+    for (const kind of ["declared", "missing", "invalid", "unlisted"]) if (value.coverage[kind] !== total(r => r.kind === kind ? r.study.records : 0)) fail();
+    if (value.coverage.all_records_in_declared_values !== (value.coverage.declared === value.overall.study.records) ||
+        value.coverage.empty_declared_values !== value.groups.filter(r => r.kind === "declared" && !r.study.records).length) fail();
+    // All leaves of these checked structures are counts, never rates to average.
+    const reconcile = (overall, groups) => {
+      for (const key of Object.keys(overall)) {
+        if (typeof overall[key] === "object") reconcile(overall[key], groups.map(g => g[key]));
+        else if (groups.reduce((n, g) => n + g[key], 0) !== overall[key]) fail();
+      }
+    };
+    for (const field of changeFields) reconcile(value.overall[field], value.groups.map(g => g[field]));
+    for (const side of ["baseline", "candidate"]) for (const bucket of Object.keys(bucketKeys)) {
+      reconcile(value.overall[side].attempts[bucket], value.groups.map(g => g[side].attempts[bucket]));
+    }
+    const summary = base("LureBench group comparison", "Improvement does not erase new failures",
+      `Reported ${value.field} groups on the same declared ${value.task} cases at threshold ${value.threshold}. No trialwise pairing or causal claim.`, meta);
+    const gap = !value.coverage.all_records_in_declared_values || value.coverage.empty_declared_values > 0;
+    summary.status = `Reported ${value.state.replaceAll("_", " ")}${gap ? " · coverage gaps" : ""} · unverified`;
+    const fraction = r => r.denominator ? `${count(r.numerator)} / ${count(r.denominator)} (${ratio(r.value)})` : "Not measurable (0 / 0)";
+    summary.metrics = [
+      {label: "Baseline (self-reported)", value: value.overall.baseline.detector.name},
+      {label: "Candidate (self-reported)", value: value.overall.candidate.detector.name},
+      {label: "Declared groups with records", value: `${count(declared - value.coverage.empty_declared_values)} / ${count(declared)}`},
+      {label: "Missing / invalid / unlisted cases", value: ["missing", "invalid", "unlisted"].map(k => count(value.coverage[k])).join(" / ")},
+    ];
+    const rows = [{...value.overall, label: "Whole study", state: value.state}, ...value.groups.map(g => ({...g,
+      label: g.kind === "declared" ? `Declared: ${g.value}` : `${g.kind[0].toUpperCase()}${g.kind.slice(1)} attribute`}))];
+    summary.comparisons = rows.map(r => ({label: r.label, state: r.state.replaceAll("_", " "), records: count(r.study.records),
+      baseline: `Scored: ${fraction(r.baseline.attempts.scored_fraction)}; correct / planned: ${fraction(r.baseline.attempts.correct_response_fraction)}; answered accuracy: ${fraction(r.baseline.attempts.answered_only_accuracy)}`,
+      candidate: `Scored: ${fraction(r.candidate.attempts.scored_fraction)}; correct / planned: ${fraction(r.candidate.attempts.correct_response_fraction)}; answered accuracy: ${fraction(r.candidate.attempts.answered_only_accuracy)}`,
+      nonresponses: ["baseline", "candidate"].map(side => `${side}: ${["error", "abstained", "pending"].map(k => count(r[side].attempts.outcomes[k])).join(" / ")}`).join("; "),
+      newWrong: count(r.case_changes.new_any_wrong_response), removedWrong: count(r.case_changes.removed_any_wrong_response),
+      unresolved: count(r.case_changes.unresolved_pattern_comparison)}));
+    summary.patternChanges = rows.flatMap(r => changes.map(change => ({label: r.label, change: change.replaceAll("_", " "),
+      total: count(r.case_changes[change]), negative: count(r.by_expected_class.negative[change]), positive: count(r.by_expected_class.positive[change])})));
+    summary.frequencyChanges = rows.flatMap(r => metrics.map(metric => ({label: r.label, metric: metric.replaceAll("_", " "),
+      ...Object.fromEntries(directions.map(d => [d, count(r.count_change_summary[metric][d])])),
+      negative: directions.map(d => count(r.count_changes_by_expected_class.negative.directions[metric][d])).join(" / "),
+      positive: directions.map(d => count(r.count_changes_by_expected_class.positive.directions[metric][d])).join(" / ")})));
+    summary.bindings = Object.entries(value.sources).map(([key, hash]) => binding(key.replaceAll("_", " "), hash));
+    summary.privacy = ["No file upload. Group values, small counts, detector names and unsalted hashes may identify people. Keep this evidence private; it is not anonymized."];
+    summary.warnings = [
+      "Displayed counts and group totals are checked, not source hashes or per-case membership. Run lurebench verify-trial-slice-comparison with all seven original inputs and the report.",
+      "New and removed wrong responses are separate patterns, not a net safety score. Removed wrong does not necessarily mean correct: the candidate may abstain or error. Frequency changes are marginal pending-completion bounds, not significance or causal effects.",
+      "Empty groups, unresolved cases and nonresponses remain visible. Complete accounting, plausible counts or matching replay is not a deployment pass, fairness certification or authentication of execution.",
+    ];
+    return summary;
+  }
+
   function predictionImportSummary(value, meta) {
     const fail = () => { throw new Error("Invalid external prediction import"); };
     const keys = (o, expected) => o && typeof o === "object" && !Array.isArray(o) &&
@@ -2935,6 +3157,7 @@
     let summary;
     if (statement.schema === "lurebench-trial-report-v1") summary = trialReportSummary(statement, meta);
     else if (statement.schema === "lurebench-trial-slice-report-v1") summary = trialSliceSummary(statement, meta);
+    else if (statement.schema === "lurebench-trial-slice-comparison-v1") summary = trialSliceComparisonSummary(statement, meta);
     else if (statement.schema === "lurebench-prediction-import-v1") summary = predictionImportSummary(statement, meta);
     else if (statement.analysis === "planned_baseline_detector_comparisons") summary = panelSummary(statement, meta);
     else if (statement.analysis === "detector_cluster_uncertainty") summary = uncertaintySummary(statement, meta);

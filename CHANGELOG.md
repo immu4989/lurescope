@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Package an explicit pip constraints file matching the reviewed uv security
+  floors, with offline resolver tests for direct/transitive conflicts and
+  non-installation of unrequested packages. This opt-in policy does not resolve
+  Accelerate, replace a full lock/audit, or constrain isolated build tools.
+
+- Add offline cross-run operational-group comparison review. Keep newly wrong
+  and removed-wrong cases separate (removal need not mean a correct answer),
+  expose within-case frequency directions and
+  expected-class counts, and retain empty groups and unresolved evidence. Check
+  aggregate accounting and transition consistency without claiming source
+  authentication, fairness, causal improvement or deployment approval.
+
 - Add a private operational-group report view retaining empty expected groups,
   unclassified cases, outcome coverage and nonresponses. Reconcile displayed
   group totals with the whole study; keep all claims reported/unverified. Raise
@@ -10,8 +22,8 @@
 
 - Document the paired producer's operational repeated-trial partitions, including
   missing metadata, empty expected groups and same-cohort cross-run comparisons.
-  Keep private source replay separate from browser display. Cross-run group
-  comparisons remain CLI-only; the compatibility profile is unchanged.
+  Keep private source replay separate from browser display; the compatibility
+  profile is unchanged.
 
 - Extend the offline producer compatibility gate to seven finite behavior checks,
   including repeated-trial accounting, frequency-sensitive comparisons and private

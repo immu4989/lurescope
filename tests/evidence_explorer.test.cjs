@@ -7,6 +7,105 @@ const sha = character => character.repeat(64);
 
 const trialFixture = () => structuredClone(require('./fixtures/trial-report.json'));
 const sliceFixture = () => structuredClone(require('./fixtures/trial-slice-report.json'));
+const groupComparisonFixture = () => structuredClone(require('./fixtures/trial-slice-comparison.json'));
+
+test('group comparisons preserve new failures despite better pooled and unchanged group accuracy', () => {
+  const summary = explorer.parseArtifact(JSON.stringify(groupComparisonFixture()));
+  assert.equal(summary.kind, 'LureBench group comparison');
+  assert.equal(summary.tone, 'neutral');
+  assert.equal(summary.signature.authenticated, false);
+  assert.equal(summary.status, 'Reported incomplete · coverage gaps · unverified');
+  assert.equal(summary.comparisons.length, 7);
+  assert.match(summary.comparisons[0].baseline, /25.0%/);
+  assert.match(summary.comparisons[0].candidate, /75.0%/);
+  const a = summary.comparisons[1];
+  assert.match(a.baseline, /50.0%/); assert.match(a.candidate, /50.0%/);
+  assert.equal(a.newWrong, '1'); assert.equal(a.removedWrong, '1');
+  assert.equal(summary.comparisons[3].state, 'no records');
+  assert.match(summary.comparisons[3].baseline, /Not measurable/);
+  assert.equal(summary.comparisons[4].unresolved, '1');
+  const wrong = summary.frequencyChanges.find(r => r.label === 'Declared: A' && r.metric === 'wrong');
+  assert.deepEqual([wrong.increased, wrong.decreased, wrong.unchanged, wrong.unresolved], ['1', '1', '0', '0']);
+  assert.equal(summary.patternChanges.length, 63);
+  assert.equal(summary.frequencyChanges.length, 35);
+  assert.equal(summary.bindings.length, 7);
+  assert.ok(summary.warnings.some(w => w.includes('verify-trial-slice-comparison')));
+  assert.ok(summary.warnings.some(w => w.includes('Removed wrong does not necessarily mean correct')));
+  assert.ok(summary.warnings.some(w => w.includes('not source hashes')));
+});
+
+test('group comparison rejects malformed and contradictory displayed evidence', () => {
+  const mutations = [
+    r => r.task = 'toxicity', r => r.threshold = true, r => r.threshold = 1.1,
+    r => r.pairing = 'paired', r => r.field = 'text', r => r.field = 'meta.a.b',
+    r => r.sources.dataset_sha256 = 'bad', r => delete r.sources.baseline_slices_sha256,
+    r => r.limitations.pop(), r => r.overall.extra = true, r => r.groups.pop(),
+    r => r.groups[1].value = r.groups[0].value, r => r.groups[0].value = 'x'.repeat(257),
+    r => r.groups[0].value = '\ud800', r => r.groups[0].value = '\n',
+    r => r.groups[0].kind = 'missing', r => r.groups[3].value = 'secret',
+    r => r.groups[0].study.records = true, r => r.groups[0].study.unique_texts = 0,
+    r => r.groups[0].study.trials_per_record = 101, r => r.groups[2].state = 'completed',
+    r => r.coverage.missing = false, r => r.coverage.empty_declared_values = 0,
+    r => r.coverage.all_records_in_declared_values = true, r => r.state = 'completed',
+    r => r.overall.baseline.detector.name = '', r => r.overall.candidate.detector.context = '\n',
+    r => r.overall.baseline.attempts.confusion.tp = -1,
+    r => r.overall.baseline.attempts.answered_only_accuracy.value = 1,
+    r => r.groups[0].baseline.attempts.outcomes.pending = true,
+    r => r.groups[0].candidate.attempts.errors.timeout = 1,
+    r => r.groups[0].candidate.case_reliability.any_wrong_response.lower_count = 0,
+    r => r.groups[0].candidate.case_reliability.any_wrong_response.lower = 0,
+    r => r.groups[0].candidate.case_reliability.positive_cases_with_any_negative_response.denominator = 2,
+    r => r.groups[0].case_changes.new_any_wrong_response = 0,
+    r => r.groups[0].by_expected_class.positive.new_any_wrong_response = 0,
+    r => r.groups[0].by_expected_class.positive.cases = false,
+    r => r.groups[0].count_changes_by_expected_class.positive.cases = 2,
+    r => r.groups[0].count_change_summary.wrong.increased = false,
+    r => r.groups[0].count_change_summary.wrong.extra = 0,
+    r => r.groups[0].count_changes_by_expected_class.positive.directions.wrong.increased = 0,
+    r => r.groups[0].pattern_transitions.any_wrong_response.absent.present = 0,
+    r => r.groups[0].pattern_transitions.any_wrong_response.absent.extra = 0,
+    r => r.groups[3].case_changes.unresolved_pattern_comparison = 0,
+    r => r.groups[0] = null, r => r.overall.study.records = 0,
+  ];
+  for (const mutate of mutations) {
+    const value = groupComparisonFixture(); mutate(value);
+    assert.throws(() => explorer.summarizeArtifact(value), /Invalid operational-group comparison/);
+  }
+});
+
+test('group comparison reconciles coherent groups and count structures with overall', () => {
+  const value = groupComparisonFixture();
+  value.groups[1] = {...structuredClone(value.groups[0]), value: 'B'};
+  assert.throws(() => explorer.summarizeArtifact(value), /Invalid operational-group comparison/);
+  for (const field of ['case_changes', 'by_expected_class', 'pattern_transitions', 'count_change_summary', 'count_changes_by_expected_class']) {
+    const r = groupComparisonFixture();
+    r.overall[field] = structuredClone(r.groups[0][field]);
+    assert.throws(() => explorer.summarizeArtifact(r), /Invalid operational-group comparison/);
+  }
+});
+
+test('comparison hashes and envelopes never authenticate the groups; inspection is nonmutating', () => {
+  const value = groupComparisonFixture();
+  value.sources.dataset_sha256 = sha('a'); value.groups[0].value = '🧪';
+  const before = JSON.stringify(value);
+  const plain = explorer.parseArtifact(before);
+  assert.equal(JSON.stringify(value), before);
+  assert.equal(plain.comparisons[1].label, 'Declared: 🧪');
+  const wrapped = explorer.summarizeArtifact({payloadType: 'application/vnd.in-toto+json',
+    payload: Buffer.from(before).toString('base64'), signatures: [{keyid: 'untrusted', sig: 'AAAA'}]});
+  assert.equal(wrapped.tone, 'neutral'); assert.equal(wrapped.signature.authenticated, false);
+  assert.deepEqual(wrapped.comparisons, plain.comparisons);
+});
+
+test('offsetting frequency directions still need underlying events', () => {
+  const value = groupComparisonFixture(), group = value.groups[0];
+  // The net delta is zero and class/total direction counts agree, but neither
+  // run has an error: one increase plus one decrease is impossible.
+  group.count_change_summary.error = {increased: 1, decreased: 1, unchanged: 0, unresolved: 0};
+  group.count_changes_by_expected_class.negative.directions.error = {increased: 1, decreased: 0, unchanged: 0, unresolved: 0};
+  group.count_changes_by_expected_class.positive.directions.error = {increased: 0, decreased: 1, unchanged: 0, unresolved: 0};
+  assert.throws(() => explorer.summarizeArtifact(value), /Invalid operational-group comparison/);
+});
 
 test('operational groups retain empty categories, nonresponses and coverage gaps', () => {
   const summary = explorer.parseArtifact(JSON.stringify(sliceFixture()));

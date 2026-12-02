@@ -120,6 +120,42 @@ test('operational groups render escaped rows locally and clear after invalid or 
   assert.equal(ui.requests.length, 0);
 });
 
+test('group comparison renders every category safely and clears all tables on replacement', async () => {
+  const ui = mount(require('../lurescope/static/evidence-explorer.js'));
+  const report = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/trial-slice-comparison.json')));
+  report.groups[0].value = '<img src=x onerror=alert(1)>';
+  report.overall.candidate.detector.name = '<svg onload=alert(1)>';
+  const payload = Buffer.from(JSON.stringify(report));
+  ui.context.file = {size: payload.length, arrayBuffer: async () => payload};
+  await ui.run('exploreEvidence(file)');
+  assert.equal(ui.nodes.get('evidenceErr').textContent, '');
+  assert.equal(ui.nodes.get('artifactComparisons').hidden, false);
+  assert.equal(ui.nodes.get('artifactGroups').hidden, true);
+  for (const [name, n] of [['artifactComparisonRows', 7], ['artifactPatternRows', 63], ['artifactFrequencyRows', 35]]) {
+    const html = ui.nodes.get(name).innerHTML;
+    assert.equal((html.match(/<tr>/g) || []).length, n);
+    assert.match(html, /&lt;img/); assert.doesNotMatch(html, /<img/);
+    assert.match(html, /Missing attribute/);
+  }
+  assert.match(ui.nodes.get('artifactMetrics').innerHTML, /&lt;svg/);
+  assert.match(ui.nodes.get('artifactComparisonRows').innerHTML, /Not measurable/);
+  assert.match(ui.nodes.get('artifactSignature').textContent, /verify-trial-slice-comparison/);
+  assert.match(ui.nodes.get('artifactState').className, /neutral/);
+  ui.nodes.get('artifactPatternDetails').open = true;
+  ui.context.bad = {size: 1, arrayBuffer: async () => Buffer.from('{')};
+  await ui.run('exploreEvidence(bad)');
+  assert.equal(ui.nodes.get('artifactComparisons').hidden, true);
+  assert.equal(ui.nodes.get('artifactPatternDetails').open, false);
+  for (const name of ['artifactComparisonRows', 'artifactPatternRows', 'artifactFrequencyRows']) assert.equal(ui.nodes.get(name).innerHTML, '');
+  await ui.run('exploreEvidence(file)');
+  const other = fs.readFileSync(path.join(__dirname, 'fixtures/trial-slice-report.json'));
+  ui.context.other = {size: other.length, arrayBuffer: async () => other};
+  await ui.run('exploreEvidence(other)');
+  assert.equal(ui.nodes.get('artifactComparisons').hidden, true);
+  assert.equal(ui.nodes.get('artifactGroups').hidden, false);
+  assert.equal(ui.requests.length, 0);
+});
+
 test('editing message invalidates in-flight scoring and hides old results', async () => {
   const ui = mount();
   const pending = ui.run('analyze()');
