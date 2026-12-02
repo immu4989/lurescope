@@ -54,6 +54,35 @@ absent from this report, but small counts, names and unsalted hashes can remain
 sensitive. No provider access, new inference or automatic upload occurs. Use
 approved data handling; a browser-readable report is not anonymized evidence.
 
+## Operational-group report claims
+
+**Unreleased, source-branch view.** Open a `lurebench-trial-slice-report-v1`
+report in **Evidence JSON** to see every declared operational group alongside
+missing, invalid and unlisted attributes. Empty expected groups stay visible as
+`no records`; undefined rates say **Not measurable**, never zero accuracy.
+The table retains cases, scored/planned and correct/planned counts, answered-only
+accuracy, errors, abstentions and pending work. Row/column headers and a caption
+provide semantic table structure, with keyboard-accessible horizontal scrolling.
+This is not an accessibility-conformance certification.
+
+The view checks each group's arithmetic and reconciles outcome, class, trial and
+case-bound counts with the overall study. Unique-text counts are not additive
+across groups. Coverage gaps remain explicit and status stays neutral,
+**reported/unverified**, even for complete, all-correct or signed reports.
+These aggregate checks cannot prove membership, authenticate labels or hashes,
+or detect all plausible fabricated reports. Retain the original dataset, plan,
+outcomes and partition declaration and run `lurebench verify-trial-slices` for
+exact source-based reproduction. That still does not authenticate execution or
+establish fairness, representative sampling or deployment permission.
+
+The bounded browser profile supports up to 32 declared groups plus the three
+unclassified buckets, 100 trials and 50,000 planned observations, subject to the
+8 MiB file limit. The producer's larger file allowance is not a browser promise.
+Names, small counts and unsalted hashes may identify sensitive populations;
+reports are not anonymized and are not automatically uploaded. The cross-run
+`lurebench-trial-slice-comparison-v1` format remains CLI-only. These new views
+are not additional probes in the seven-check producer compatibility profile.
+
 ## Other evidence views
 
 Unreleased [LureProof risk views](LUREPROOF.md) now also label risk as
@@ -166,7 +195,9 @@ exclusions, and machine-readable limitations.
 
 Unreleased intake rejects invalid UTF-8, duplicate JSON keys (including equivalent
 escaped keys), lone surrogates, nonfinite numbers, integers outside JavaScript's
-safe range, depth beyond 64, and more than 100,000 values. These browser limits
+safe range, depth beyond 64, and more than 125,000 values (including containers).
+The value budget accommodates maximal operational-group reports without removing
+the finite parser limit. These browser limits
 may reject an artifact accepted by a different verifier. The same strict JSON
 profile applies inside DSSE payloads, whose base64 must be canonical and whose
 decoded bytes must be valid UTF-8. None of these parsing checks authenticates

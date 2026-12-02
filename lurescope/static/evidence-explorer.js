@@ -6,6 +6,9 @@
   "use strict";
 
   const MAX_ARTIFACT_BYTES = 8 * 1024 * 1024;
+  // A maximal operational-group report has 111,035 values (35 groups,
+  // 100 trials). Keep a finite budget above that supported producer shape.
+  const MAX_JSON_VALUES = 125_000;
   const RECEIPT = "https://github.com/immu4989/lurebench/spec/lureeval-receipt/v1";
   const AGGREGATE = "https://github.com/immu4989/lurebench/spec/lureeval-aggregate/v1";
   const LUREPROOF = "https://github.com/immu4989/lurescope/spec/lureproof/v0.2";
@@ -110,7 +113,7 @@
       fail();
     };
     const scan = depth => {
-      if (depth > 64 || ++nodes > 100_000) fail();
+      if (depth > 64 || ++nodes > MAX_JSON_VALUES) fail();
       whitespace();
       if (text[index] === '"') { string(); return; }
       if (text[index] === "{") {
@@ -2466,7 +2469,7 @@
     throw new Error("Unsupported in-toto evidence predicate");
   }
 
-  function trialReportSummary(value, meta) {
+  function trialReportSummary(value, meta, allowEmpty = false) {
     const fail = () => { throw new Error("Invalid repeated-trial report display claims"); };
     const keys = (o, expected) => o && typeof o === "object" && !Array.isArray(o) &&
       JSON.stringify(Object.keys(o).sort()) === JSON.stringify(expected.slice().sort());
@@ -2492,8 +2495,8 @@
         !keys(value.sources, ["dataset_sha256", "plan_sha256", "outcomes_sha256"]) ||
         !Object.values(value.sources).every(digest) ||
         !keys(s, ["records", "unique_texts", "trials_per_record", "positive_records", "negative_records"]) ||
-        !Object.values(s).every(integer) || s.records < 1 || s.records > 10000 ||
-        s.unique_texts < 1 || s.unique_texts > s.records || s.trials_per_record < 2 || s.trials_per_record > 100 ||
+        !Object.values(s).every(integer) || s.records < (allowEmpty ? 0 : 1) || s.records > 10000 ||
+        s.unique_texts < (s.records ? 1 : 0) || s.unique_texts > s.records || s.trials_per_record < 2 || s.trials_per_record > 100 ||
         s.positive_records + s.negative_records !== s.records || s.records * s.trials_per_record > 50_000 ||
         value.bounds_semantics !== "possible_completions_of_pending_slots_not_statistical_intervals" ||
         JSON.stringify(value.limitations) !== JSON.stringify(limitations)) fail();
@@ -2532,7 +2535,7 @@
     for (const [group, fields] of [["outcomes", outcomes], ["errors", errors], ["confusion", confusion]]) {
       for (const field of fields) if (value.per_trial.reduce((total, b) => total + b[group][field], 0) !== a[group][field]) fail();
     }
-    const expectedState = a.outcomes.pending ? "incomplete" : a.outcomes.error ? "completed_with_errors" : "completed";
+    const expectedState = s.records === 0 ? "no_records" : a.outcomes.pending ? "incomplete" : a.outcomes.error ? "completed_with_errors" : "completed";
     if (value.state !== expectedState) fail();
     const caseFields = ["all_trials_correct_response", "all_trials_scored", "any_wrong_response",
       "any_no_decision", "decision_flip", "positive_cases_with_any_negative_response",
@@ -2606,6 +2609,103 @@
       "The browser checks displayed arithmetic and necessary aggregate constraints, not source hashes or per-case membership. Run lurebench verify-trials with the original dataset, plan, outcomes and report.",
       "Pending ranges concern completion of this fixed grid, not confidence intervals or future trials. Errors and abstentions remain no-decisions; answered-only accuracy can be selection-biased.",
       "Completed accounting or matching replay is not a performance pass. Execution, labels, model configuration, independence and representative sampling are not authenticated; no deployment approval follows.",
+    ];
+    return summary;
+  }
+
+  function trialSliceSummary(value, meta) {
+    const fail = () => { throw new Error("Invalid operational-group report display claims"); };
+    const keys = (o, expected) => o && typeof o === "object" && !Array.isArray(o) &&
+      JSON.stringify(Object.keys(o).sort()) === JSON.stringify(expected.slice().sort());
+    const bounded = s => typeof s === "string" && s.trim().length > 0 && Array.from(s).length <= 256 &&
+      !/[\u0000-\u001f\u007f]/u.test(s) && !Array.from(s).some(c => c.codePointAt(0) >= 0xd800 && c.codePointAt(0) <= 0xdfff);
+    const limitations = [
+      "descriptive_finite_grid_not_population_inference_fairness_or_significance",
+      "supplied_attributes_not_inferred_authenticated_or_proven_representative",
+      "declared_values_are_exact_case_sensitive_strings_without_normalization",
+      "omitted_raw_fields_are_missing_not_dataclass_defaults",
+      "missing_invalid_and_unlisted_attributes_remain_separate_and_exhaustive",
+      "empty_declared_groups_are_no_records_not_evidence_of_good_performance",
+      "small_groups_hashes_and_declared_values_may_identify_people_keep_private",
+      "no_suppression_anonymization_or_permission_to_publish_sensitive_groups",
+      "hash_binding_is_not_trusted_preregistration_or_execution_authentication",
+      "quiescent_trusted_inputs_not_atomic_capture_or_hostile_filesystem_safety",
+      "matching_replay_or_completed_accounting_is_not_a_deployment_pass",
+    ];
+    if (!keys(value, ["schema", "state", "field", "sources", "coverage", "overall", "groups", "limitations"]) ||
+        typeof value.field !== "string" || !/^(language|channel|typology|source|generator|meta\.[A-Za-z][A-Za-z0-9_]{0,63})$/.test(value.field) ||
+        !keys(value.sources, ["dataset_sha256", "plan_sha256", "outcomes_sha256", "slice_plan_sha256"]) ||
+        !Object.values(value.sources).every(digest) || JSON.stringify(value.limitations) !== JSON.stringify(limitations) ||
+        !Array.isArray(value.groups) || value.groups.length < 4 || value.groups.length > 35 ||
+        !keys(value.coverage, ["declared", "missing", "invalid", "unlisted", "all_records_in_declared_values", "empty_declared_values"])) fail();
+    const overall = value.overall;
+    if (!overall || overall.schema !== "lurebench-trial-report-v1") fail();
+    trialReportSummary(overall, meta);
+    if (value.state !== overall.state || Object.keys(overall.sources).some(key => overall.sources[key] !== value.sources[key])) fail();
+    const declared = value.groups.length - 3, seen = new Set();
+    for (const [index, group] of value.groups.entries()) {
+      if (!keys(group, ["kind", "value", "state", "study", "attempts", "per_trial", "case_reliability"])) fail();
+      if (index < declared) {
+        if (group.kind !== "declared" || !bounded(group.value) || seen.has(group.value)) fail();
+        seen.add(group.value);
+      } else if (group.kind !== ["missing", "invalid", "unlisted"][index - declared] || group.value !== null) fail();
+      // Internal validation adapter only, never exported as a subgroup report.
+      // Reuses arithmetic checks; supplied hashes do not authenticate membership.
+      trialReportSummary({...overall, state: group.state, study: group.study, attempts: group.attempts,
+        per_trial: group.per_trial, case_reliability: group.case_reliability}, meta, true);
+      if (group.study.trials_per_record !== overall.study.trials_per_record ||
+          group.study.unique_texts > overall.study.unique_texts) fail();
+    }
+    const sum = select => value.groups.reduce((total, group) => total + select(group), 0);
+    for (const key of ["records", "positive_records", "negative_records"]) {
+      if (sum(group => group.study[key]) !== overall.study[key]) fail();
+    }
+    if (sum(group => group.study.unique_texts) < overall.study.unique_texts) fail();
+    const coverage = value.coverage;
+    for (const kind of ["declared", "missing", "invalid", "unlisted"]) {
+      if (coverage[kind] !== sum(group => group.kind === kind ? group.study.records : 0)) fail();
+    }
+    if (coverage.all_records_in_declared_values !== (coverage.declared === overall.study.records) ||
+        coverage.empty_declared_values !== value.groups.filter(group => group.kind === "declared" && group.study.records === 0).length) fail();
+    for (const groupName of ["outcomes", "errors", "confusion"]) {
+      for (const key of Object.keys(overall.attempts[groupName])) {
+        if (sum(group => group.attempts[groupName][key]) !== overall.attempts[groupName][key]) fail();
+        for (const trial of overall.per_trial) {
+          if (sum(group => group.per_trial.find(row => row.trial === trial.trial)[groupName][key]) !== trial[groupName][key]) fail();
+        }
+      }
+    }
+    for (const metric of Object.keys(overall.case_reliability)) {
+      for (const key of ["lower_count", "upper_count", "denominator"]) {
+        if (sum(group => group.case_reliability[metric][key]) !== overall.case_reliability[metric][key]) fail();
+      }
+    }
+    const fraction = r => r.denominator ? `${count(r.numerator)} / ${count(r.denominator)} (${ratio(r.value)})` : "Not measurable (0 / 0)";
+    const gap = !coverage.all_records_in_declared_values || coverage.empty_declared_values > 0;
+    const summary = base("LureBench operational groups", "Look beyond the pooled score",
+      `Reported ${value.field} groups for ${overall.task === "fraud" ? "fraud" : "AI-authored"} classification at threshold ${overall.threshold}. Fixed-grid accounting, not fairness or deployment approval.`, meta);
+    summary.status = `Reported ${value.state.replaceAll("_", " ")}${gap ? " · coverage gaps" : ""} · unverified`;
+    summary.metrics = [
+      {label: "Declared groups with records", value: `${count(declared - coverage.empty_declared_values)} / ${count(declared)}`, note: "Empty expected groups remain visible below"},
+      {label: "Cases × trials", value: `${count(overall.study.records)} × ${count(overall.study.trials_per_record)}`, note: "Reported slots, not independent observations"},
+      {label: "Missing / invalid / unlisted attributes", value: `${count(coverage.missing)} / ${count(coverage.invalid)} / ${count(coverage.unlisted)}`, note: "Unclassified cases are retained, not excluded"},
+      {label: "Pooled scored / planned", value: fraction(overall.attempts.scored_fraction)},
+      {label: "Pooled answered-only accuracy", value: fraction(overall.attempts.answered_only_accuracy), note: "An average can hide group failures and unanswered attempts"},
+      {label: "Detector (self-reported)", value: overall.detector.name},
+    ];
+    summary.groups = value.groups.map(group => ({
+      label: group.kind === "declared" ? `Declared: ${group.value}` : `${group.kind[0].toUpperCase()}${group.kind.slice(1)} attribute`,
+      state: group.state.replaceAll("_", " "), records: count(group.study.records),
+      scored: fraction(group.attempts.scored_fraction), correct: fraction(group.attempts.correct_response_fraction),
+      answered: fraction(group.attempts.answered_only_accuracy),
+      nonresponses: `${count(group.attempts.outcomes.error)} / ${count(group.attempts.outcomes.abstained)} / ${count(group.attempts.outcomes.pending)}`,
+    }));
+    summary.bindings = Object.entries(value.sources).map(([key, digestValue]) => binding(key.replaceAll("_", " "), digestValue));
+    summary.privacy = ["This view uploads no files. Declared group values, small counts, contexts and hashes can identify people; keep reports private. There is no suppression or anonymization."];
+    summary.warnings = [
+      "The browser checks displayed arithmetic and group totals, not source hashes, label truth or per-case membership. Use lurebench verify-trial-slices with the original dataset, plan, slice declaration, outcomes and report.",
+      "Empty groups are missing evidence, not good performance. Missing, invalid and unlisted attributes remain separate. Small or dependent groups do not establish population fairness or representative coverage.",
+      "Completed accounting and coherent counts are not a performance or deployment pass. Answered-only accuracy excludes nonresponses; compare it with scored coverage and all scheduled attempts.",
     ];
     return summary;
   }
@@ -2834,6 +2934,7 @@
     const statement = meta.statement;
     let summary;
     if (statement.schema === "lurebench-trial-report-v1") summary = trialReportSummary(statement, meta);
+    else if (statement.schema === "lurebench-trial-slice-report-v1") summary = trialSliceSummary(statement, meta);
     else if (statement.schema === "lurebench-prediction-import-v1") summary = predictionImportSummary(statement, meta);
     else if (statement.analysis === "planned_baseline_detector_comparisons") summary = panelSummary(statement, meta);
     else if (statement.analysis === "detector_cluster_uncertainty") summary = uncertaintySummary(statement, meta);

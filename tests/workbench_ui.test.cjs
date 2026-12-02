@@ -88,6 +88,38 @@ test('real trial intake renders a local-only table and clears it for another art
   assert.equal(ui.requests.length, 0);
 });
 
+test('operational groups render escaped rows locally and clear after invalid or changed input', async () => {
+  const ui = mount(require('../lurescope/static/evidence-explorer.js'));
+  const report = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/trial-slice-report.json')));
+  report.groups[0].value = '<img src=x onerror=alert(1)>';
+  report.overall.detector.name = '<svg onload=alert(1)>';
+  const payload = Buffer.from(JSON.stringify(report));
+  ui.context.file = {size: payload.length, arrayBuffer: async () => payload};
+  await ui.run('exploreEvidence(file)');
+  assert.equal(ui.nodes.get('artifactGroups').hidden, false);
+  const rows = ui.nodes.get('artifactGroupRows').innerHTML;
+  assert.equal((rows.match(/<tr>/g) || []).length, 6);
+  assert.match(rows, /&lt;img/); assert.doesNotMatch(rows, /<img/);
+  assert.match(ui.nodes.get('artifactMetrics').innerHTML, /&lt;svg/);
+  assert.match(rows, /Not measurable \(0 \/ 0\)/);
+  assert.match(rows, /Missing attribute/);
+  assert.match(ui.nodes.get('artifactSignature').textContent, /lurebench verify-trial-slices/);
+  assert.match(ui.nodes.get('artifactState').className, /neutral/);
+  ui.context.bad = {size: 1, arrayBuffer: async () => Buffer.from('{')};
+  await ui.run('exploreEvidence(bad)');
+  assert.equal(ui.nodes.get('artifactGroups').hidden, true);
+  assert.equal(ui.nodes.get('artifactGroupRows').innerHTML, '');
+  assert.equal(ui.nodes.get('evidenceResult').style.display, 'none');
+  await ui.run('exploreEvidence(file)');
+  const other = fs.readFileSync(path.join(__dirname, 'fixtures/trial-report.json'));
+  ui.context.other = {size: other.length, arrayBuffer: async () => other};
+  await ui.run('exploreEvidence(other)');
+  assert.equal(ui.nodes.get('artifactGroups').hidden, true);
+  assert.equal(ui.nodes.get('artifactGroupRows').innerHTML, '');
+  assert.equal(ui.nodes.get('artifactTrials').hidden, false);
+  assert.equal(ui.requests.length, 0);
+});
+
 test('editing message invalidates in-flight scoring and hides old results', async () => {
   const ui = mount();
   const pending = ui.run('analyze()');

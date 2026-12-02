@@ -57,6 +57,20 @@ assert.ok(trialSummary.warnings.some(w => w.includes("verify-trials")));
 const invalidTrial = JSON.parse(trialFixture);
 invalidTrial.attempts.scored_fraction.value = 1;
 assert.throws(() => evidence.summarizeArtifact(invalidTrial), /Invalid repeated-trial report/);
+const groupFixture = fs.readFileSync(path.join(__dirname, "../tests/fixtures/trial-slice-report.json"), "utf8");
+const groupSummary = evidence.parseArtifact(groupFixture);
+assert.equal(groupSummary.kind, "LureBench operational groups");
+assert.equal(groupSummary.status, "Reported incomplete · coverage gaps · unverified");
+assert.equal(groupSummary.tone, "neutral");
+assert.equal(groupSummary.signature.authenticated, false);
+assert.equal(groupSummary.groups.length, 6);
+assert.equal(groupSummary.groups[1].answered, "0 / 2 (0.0%)");
+assert.equal(groupSummary.groups[2].state, "no records");
+assert.equal(groupSummary.groups[3].nonresponses, "1 / 0 / 1");
+assert.ok(groupSummary.warnings.some(w => w.includes("verify-trial-slices")));
+const invalidGroup = JSON.parse(groupFixture);
+invalidGroup.coverage.all_records_in_declared_values = true;
+assert.throws(() => evidence.summarizeArtifact(invalidGroup), /Invalid operational-group report/);
 const gate = evidence.summarizeArtifact({
   schema: "https://github.com/immu4989/lurescope/spec/pilot-gate/v1",
   verdict: "pass", metrics: {}, failed_checks: ["contradictory"], limitations: [],

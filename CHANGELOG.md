@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add a private operational-group report view retaining empty expected groups,
+  unclassified cases, outcome coverage and nonresponses. Reconcile displayed
+  group totals with the whole study; keep all claims reported/unverified. Raise
+  the bounded JSON value budget to 125,000 for maximum supported group reports,
+  retaining the 8 MiB file limit and explicit over-budget rejection tests.
+
+- Document the paired producer's operational repeated-trial partitions, including
+  missing metadata, empty expected groups and same-cohort cross-run comparisons.
+  Keep private source replay separate from browser display. Cross-run group
+  comparisons remain CLI-only; the compatibility profile is unchanged.
+
 - Extend the offline producer compatibility gate to seven finite behavior checks,
   including repeated-trial accounting, frequency-sensitive comparisons and private
   handoff replay. Remove temporary synthetic evidence after each probe; missing

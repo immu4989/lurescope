@@ -22,6 +22,7 @@ recursive-include tests *.cjs
 include tests/fixtures/cluster-uncertainty.json
 include tests/fixtures/prediction-import.json
 include tests/fixtures/trial-report.json
+include tests/fixtures/trial-slice-report.json
 include tests/fixtures/authentication-results.json
 include tests/producer-contract.json
 include tests/PRODUCER_CONTRACT.md

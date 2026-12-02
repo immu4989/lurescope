@@ -6,6 +6,87 @@ const explorer = require("../lurescope/static/evidence-explorer.js");
 const sha = character => character.repeat(64);
 
 const trialFixture = () => structuredClone(require('./fixtures/trial-report.json'));
+const sliceFixture = () => structuredClone(require('./fixtures/trial-slice-report.json'));
+
+test('operational groups retain empty categories, nonresponses and coverage gaps', () => {
+  const summary = explorer.parseArtifact(JSON.stringify(sliceFixture()));
+  assert.equal(summary.kind, 'LureBench operational groups');
+  assert.equal(summary.status, 'Reported incomplete · coverage gaps · unverified');
+  assert.equal(summary.tone, 'neutral');
+  assert.equal(summary.signature.authenticated, false);
+  assert.equal(summary.groups.length, 6);
+  assert.equal(summary.groups[1].answered, '0 / 2 (0.0%)');
+  assert.equal(summary.groups[2].state, 'no records');
+  assert.equal(summary.groups[2].answered, 'Not measurable (0 / 0)');
+  assert.equal(summary.groups[3].nonresponses, '1 / 0 / 1');
+  assert.equal(summary.bindings.length, 4);
+  assert.ok(summary.warnings.some(w => w.includes('verify-trial-slices')));
+  assert.ok(summary.warnings.some(w => w.includes('not source hashes')));
+});
+
+test('operational group intake rejects contradictions instead of hiding them', () => {
+  const mutations = [
+    r => r.coverage.declared = 6, r => r.coverage.missing = true,
+    r => r.coverage.invalid = false, r => r.coverage.empty_declared_values = 0,
+    r => r.coverage.all_records_in_declared_values = true,
+    r => r.sources.dataset_sha256 = sha('a'), r => r.sources.slice_plan_sha256 = 'short',
+    r => r.state = 'completed', r => r.field = 'meta.a.b', r => r.field = 'text',
+    r => r.limitations.pop(), r => r.extra = true, r => r.groups.pop(),
+    r => r.groups.push(structuredClone(r.groups[0])), r => r.groups = [],
+    r => r.groups[0].value = '', r => r.groups[0].value = '\ud800',
+    r => r.groups[0].value = 'x'.repeat(257), r => r.groups[0].value = 'line\nbreak',
+    r => r.groups[1].value = r.groups[0].value, r => r.groups[3].value = 'unlisted-private',
+    r => r.groups[3].kind = 'declared', r => r.groups[0].kind = 'missing',
+    r => r.groups[2].state = 'completed', r => r.groups[0].study.unique_texts = 0,
+    r => r.groups[0].study.records = 3, r => r.groups[0].study.trials_per_record = 3,
+    r => r.groups[2].attempts.answered_only_accuracy.value = 1,
+    r => r.groups[0].attempts.outcomes.error = 1,
+    r => r.groups[0].per_trial[0].outcomes.scored = 0,
+    r => r.groups[3].attempts.outcomes.pending = false,
+    r => r.groups[0].case_reliability.any_wrong_response.lower = 1,
+    r => r.groups[0].per_trial.pop(), r => r.groups[0].case_reliability = null,
+    r => r.overall.attempts.answered_only_accuracy.value = 1,
+    r => r.overall.sources.plan_sha256 = sha('b'), r => r.groups[0] = null,
+  ];
+  for (const mutate of mutations) {
+    const value = sliceFixture(); mutate(value);
+    assert.throws(() => explorer.summarizeArtifact(value), /Invalid (operational-group|repeated-trial) report/);
+  }
+});
+
+test('individually coherent groups must also reconcile with the whole study', () => {
+  const value = sliceFixture();
+  const replacement = structuredClone(value.groups[1]);
+  replacement.value = value.groups[0].value;
+  value.groups[0] = replacement;
+  value.coverage.declared = 2;
+  assert.throws(() => explorer.summarizeArtifact(value), /Invalid operational-group/);
+  const duplicate = sliceFixture();
+  duplicate.overall.study.unique_texts = 1;
+  assert.throws(() => explorer.summarizeArtifact(duplicate), /Invalid operational-group/);
+});
+
+test('source-like bindings or a signature cannot authenticate group membership', () => {
+  const value = sliceFixture();
+  value.sources.dataset_sha256 = value.overall.sources.dataset_sha256 = sha('a');
+  const summary = explorer.summarizeArtifact({payloadType: 'application/vnd.in-toto+json',
+    payload: Buffer.from(JSON.stringify(value)).toString('base64'), signatures: [{keyid: 'untrusted', sig: 'AAAA'}]});
+  assert.equal(summary.signature.authenticated, false);
+  assert.equal(summary.tone, 'neutral');
+  assert.ok(summary.warnings.some(w => w.includes('not cryptographically authenticated')));
+});
+
+test('group inspection is nonmutating and does not admit an empty whole study', () => {
+  const value = sliceFixture();
+  for (const row of value.groups) row.per_trial.reverse();
+  const before = JSON.stringify(value);
+  explorer.summarizeArtifact(value);
+  assert.equal(JSON.stringify(value), before);
+  const empty = value.groups[2];
+  const top = {...value.overall, state: empty.state, study: empty.study,
+    attempts: empty.attempts, per_trial: empty.per_trial, case_reliability: empty.case_reliability};
+  assert.throws(() => explorer.summarizeArtifact(top), /Invalid repeated-trial/);
+});
 
 test('repeated trials retain errors, coverage and flips without a pass claim', () => {
   const summary = explorer.parseArtifact(JSON.stringify(trialFixture()));
@@ -275,12 +356,20 @@ test('strict JSON rejects ambiguous keys, resource excess, invalid Unicode and n
     '{"__proto__":{},"__proto__":{}}', '{"n":1e400}', '{"n":9007199254740993}',
     '"\\ud800"', '"\\udc00"', '"x\n"', '[1,]', '{"a":1,}', 'true false',
     '\ufeff{}', '['.repeat(66) + '0' + ']'.repeat(66),
-    '[' + '0,'.repeat(100_000) + '0]',
+    '[' + '0,'.repeat(124_999) + '0]',
   ]) assert.throws(() => explorer.parseStrictJson(text), SyntaxError, text.slice(0, 80));
   assert.deepEqual(explorer.parseStrictJson('{"a":1,"nested":{"a":2}}'), {a:1,nested:{a:2}});
   assert.deepEqual(explorer.parseStrictJson('{"__proto__":{"polluted":true}}'),
     JSON.parse('{"__proto__":{"polluted":true}}'));
   assert.equal({}.polluted, undefined);
+});
+
+test('strict JSON accepts its exact value budget and rejects one additional value', () => {
+  // The array itself counts as one value, as do object/array containers.
+  const atLimit = '[' + '0,'.repeat(124_998) + '0]';
+  assert.equal(explorer.parseStrictJson(atLimit).length, 124_999);
+  assert.throws(() => explorer.parseStrictJson('[' + atLimit + ']'), SyntaxError);
+  assert.throws(() => explorer.parseStrictJson('{"values":' + atLimit + '}'), SyntaxError);
 });
 
 test('strict JSON matches native parsing for bounded valid escaped and nested fixtures', () => {

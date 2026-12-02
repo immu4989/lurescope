@@ -14,6 +14,30 @@ checks displayed arithmetic and shows per-trial counts, but cannot verify source
 bindings or case membership. Use the producer's `verify-trials` CLI and retain
 the evidence alongside the approved pilot.
 
+The paired producer also offers unreleased `prepare-trial-slices`,
+`evaluate-trial-slices` and `verify-trial-slices` commands for declared operational
+groups such as language or channel. They retain missing, invalid and unlisted
+attributes, empty expected groups and every trial outcome. See the producer's
+`docs/REPEATED_TRIALS.md` for the declaration and source-replay procedure. The
+converted outcomes from the local handoff evaluator below can be used directly;
+no new scoring is needed. Keep slice reports private: small groups, declared
+values and hashes are not anonymized. This descriptive workflow does not establish
+fairness or deployment safety. The unreleased LureScope browser now displays
+[single-study group reports](EVIDENCE_EXPLORER.md#operational-group-report-claims),
+including coverage gaps, with neutral reported/unverified status. It checks
+aggregate accounting, not source membership or hashes; use the producer CLI for
+exact replay. The seven-probe compatibility profile does **not** cover this schema.
+
+For two runs, the producer's `compare-trial-slices` and
+`verify-trial-slice-comparison` additionally require the same dataset, task,
+threshold, trial count and ordered group declaration. They preserve newly
+worsened cases separately from recoveries within each group, including when
+the pooled score improves. Use both original plans, both outcome files and both
+slice declarations; changed cohorts are rejected, not silently intersected.
+This comparison is also private, descriptive and unsupported by the browser
+and current compatibility profile. See the producer guide for exact commands
+and the distinction between accounting completion and performance acceptance.
+
 ## Try it with synthetic data
 
 In a reviewed LureBench checkout and development virtual environment
