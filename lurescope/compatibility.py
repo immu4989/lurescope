@@ -3,6 +3,7 @@
 Never construct a detector, call a provider, read credentials, or repair/install
 dependencies. Probes exercise the imported implementation, not a version label.
 Python may perform its ordinary import/bytecode-cache reads and writes.
+Evaluation probes use private temporary synthetic files, cleaned after each probe.
 """
 
 from __future__ import annotations
@@ -13,7 +14,9 @@ import json
 import math
 from dataclasses import asdict
 
-PROFILE = "lurescope-producer-capabilities-v1"
+from .compatibility_evaluation import trial_accounting, trial_comparison, trial_handoff
+
+PROFILE = "lurescope-producer-capabilities-v2"
 
 
 class _MissingCapability(Exception):
@@ -128,6 +131,9 @@ _PROBES = (
     ("calibration-preflights", "lurebench.calibration", _preflights),
     ("bound-policy-roundtrip", "lurebench.calibration", _bound_policy),
     ("strict-moderation-results", "lurebench.detectors.moderation", _moderation),
+    ("repeated-trial-accounting", "lurebench.trials", trial_accounting),
+    ("repeated-trial-comparison-v2", "lurebench.trial_comparison", trial_comparison),
+    ("private-trial-handoff", "lurebench.trial_handoff", trial_handoff),
 )
 
 
@@ -149,6 +155,7 @@ def check_compatibility():
         "compatible": all(item["status"] == "supported" for item in checks),
         "checks": checks,
         "scope": "finite synthetic probes of the imported producer; no provider calls",
+        "filesystem": "private temporary synthetic evidence; no retained report files",
         "limitations": ["not a security audit, provenance verification, or certification",
                         "not exhaustive numerical or schema conformance",
                         "does not assess deployment configuration or model quality"],

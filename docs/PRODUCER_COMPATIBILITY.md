@@ -12,7 +12,7 @@ does not contain. Both still declare 0.11.0; version labels alone cannot resolve
 lurescope check-compatibility
 ```
 
-This prints JSON and exits **0** only if all four finite synthetic probes pass,
+This prints JSON and exits **0** only if all seven finite synthetic probes pass,
 otherwise **1**. Invalid CLI arguments exit **2**. Each capability is `supported`,
 `missing`, or `failed`; failures never echo exception messages, file paths, or
 environment values. The check does not install, repair, or upgrade anything.
@@ -23,9 +23,15 @@ environment values. The check does not install, repair, or upgrade anything.
 | Calibration preflights | Valid configuration/population/record metadata; reject missing target, repeated IDs/negative-class lineage, development-regression roles and non-approved review declarations |
 | Bound-policy round trip | Produce synthetic v3 evidence and load it with the actual consumer |
 | Strict moderation results | Complete 13-category zero/nonzero scores; reject missing, nonfinite, boolean, null and out-of-range scores |
+| Repeated-trial accounting | Preserve pending/error/abstained slots, answered-only denominators and duplicate-text records; reject missing/duplicate coordinates and altered retained reports |
+| Repeated-trial comparison v2 | Preserve default v1, opposite per-case changes despite unchanged aggregate accuracy, pending count bounds and exact replay |
+| Private trial handoff | Withhold private fixture fields, reject extra labels/duplicate slots, rejoin reordered responses, and check source/receipt binding |
 
 There are no detector constructors, provider calls, credential reads, network
-requests or report files. Ordinary Python imports may create bytecode caches;
+requests or retained report files. The v2 profile creates private temporary
+synthetic evidence directories and removes them after each probe, including on
+failure. Fixed scores are fixtures, not model measurements. It requires a writable
+temporary directory. Ordinary Python imports may create bytecode caches;
 use Python's `-B` option if bytecode writes are disallowed. The bound-policy probe
 may populate a small in-process parser cache. No production messages are used.
 

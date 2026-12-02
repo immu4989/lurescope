@@ -42,7 +42,7 @@ def test_reports_all_probes_and_redacts_errors(monkeypatch, failure, status, cap
     assert "private material" not in raw
     report = json.loads(raw)
     assert report["compatible"] is False
-    assert len(report["checks"]) == 4
+    assert len(report["checks"]) == 7
     assert {check["status"] for check in report["checks"]} == {status}
 
 
@@ -80,7 +80,7 @@ def test_real_report_does_not_construct_models_or_use_network(monkeypatch):
     report = compatibility.check_compatibility()
     # Both released and paired-source dependencies are valid test environments.
     # This test must not conflate consumer unit coverage with producer readiness.
-    assert len(report["checks"]) == 4
+    assert len(report["checks"]) == 7
     assert report["compatible"] == all(c["status"] == "supported" for c in report["checks"])
 
 

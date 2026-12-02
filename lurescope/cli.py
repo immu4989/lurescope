@@ -4179,6 +4179,10 @@ def main(argv=None) -> int:
         from .regressions import main as regressions_main
 
         return regressions_main(args[1:])
+    if args and args[0] == "trial-handoff":
+        from .trial_handoff import main as trial_handoff_main
+
+        return trial_handoff_main(args[1:])
     if args and args[0] == "calibrate":
         from .calibrate import main as calibrate_main
 

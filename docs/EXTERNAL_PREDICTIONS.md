@@ -70,6 +70,144 @@ not pair trial ordinals or infer significance. Follow the producer's
 trial report and is **not supported by this browser view**. Keep it private and
 use the producer's CLI replay rather than renaming its schema for display.
 
+For failures becoming more frequent on already-failing cases, add the producer's
+`--count-changes` flag to `compare-trials`. The opt-in v2 report retains separate
+per-case count changes in wrong/correct responses, errors, abstentions and
+no-decisions, with marginal bounds for pending slots and class-specific direction
+counts. Equal accuracy or unchanged binary patterns can still hide these changes.
+Default v1 reports remain byte-compatible and replayable. Use the matching source
+producer's CLI and private retained inputs; **neither comparison version is a
+browser-supported artifact**, a significance result or a deployment gate.
+
+For an approved outside evaluator, the paired producer's
+[repeated-trial handoff](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/LABEL_WITHHELD_HANDOFF.md#repeated-trial-handoff)
+now offers `prepare-trial-handoff`, `verify-trial-handoff`,
+`convert-trial-handoff` and `verify-trial-handoff-outcomes`. Retain the dataset,
+original trial plan and private mapping plan; share only approved request/template
+files. Message text remains unredacted. Returned explicit errors, abstentions and
+pending slots survive the full-grid rejoin; missing coordinates reject.
+Evaluate the private converted outcomes with `evaluate-trials` before using this
+browser's aggregate trial-report view. The handoff request, response, mapping and
+conversion receipt are **not browser-supported**. Reproduce them with the producer
+CLI; no new hosted capability, independent execution or deployment approval is
+established by this workflow.
+
+## Score a label-withheld trial request offline (unreleased)
+
+LureScope now supplies a narrow recipient for the paired producer's repeated-trial
+handoff. It consumes **only the approved shared request and pending template**,
+not the assessor's labeled dataset, original trial plan or secret mapping. It
+uses the bundled data-only TF-IDF fraud detector; it does not load a custom model,
+unpickle a model, call a provider or send messages anywhere.
+
+This closes a local exchange/rejoin workflow, not a blind-evaluation guarantee.
+The bundled detector is deterministic. Repeated equal answers are not fresh
+stochastic evidence or proof of reliability; message bodies may themselves expose
+labels. [Evaluation guidance distinguishing tasks and trials](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)
+motivates keeping actual calls and recomputation explicit rather than treating
+replayed results as new trials. Neither the guidance nor this workflow endorses
+the detector's quality or suitability for a deployment.
+
+### Declare the evaluator before preparing the handoff
+
+On the recipient's actual reviewed installation, run:
+
+```sh
+lurescope trial-handoff describe
+```
+
+Provide the returned `detector.name` and `detector.context` to the assessor through
+approved coordination. The assessor copies those exact values into
+`lurebench prepare-trials --detector-name ... --context ...` before generating the
+handoff. The context binds the bundled model artifact, portable implementation,
+runner source and declared runtime profile. A different model, code revision or
+runtime requires a newly reviewed declaration and plan; names alone do not match.
+These unsigned hashes are not proof of the supplier's identity, actual execution,
+trusted time, or an independent audit. No transport or external coordination is
+performed by these commands.
+
+### Run and reverify on the recipient side
+
+Copy only approved shared files to the recipient, then use a new output directory
+outside the assessor's retained handoff layout:
+
+```sh
+lurescope trial-handoff run --request request.json \
+  --template response-template.json --out local-evaluation
+lurescope trial-handoff verify local-evaluation
+```
+
+The request must declare the `fraud` task and this exact evaluator identity.
+Provenance detection is unsupported. All records and the full pending template
+are validated before scoring, including opaque IDs, text digests, exact request
+bytes, complete coordinates and unchanged task semantics. Labels or other extra
+record fields reject. The scorer receives a new text-only object for each call,
+never the opaque ID, original metadata, truth labels or trial number.
+
+One local scoring call is made for each coordinate, in request-record order and
+ascending trial number. There is no score cache, automatic retry, silent fallback,
+or extra recomputation disguised as initial-run verification. Handled scoring
+exceptions become explicit `error/other` rows without their diagnostic text;
+invalid or missing model probabilities become `error/invalid_output`, not invented
+abstentions. The bundled model has no abstention policy. Fatal unexpected failures
+abort without a successful run record. No execution environment isolation or
+independence between calls is established.
+
+The new private directory retains `request.json`, `response-template.json`,
+`response.json` and a record-last `run.json`. It therefore contains **unredacted
+message text**. The record binds model/code/runtime identity, exact input/output
+bytes, execution order and scoring-call/outcome counts. Initial run returns 0 for
+complete accounting or 1 when handled scoring errors were retained; neither is
+an accuracy or deployment pass. Invalid inputs, a mismatched identity, an existing
+output or I/O failure return 2 without replacing existing evidence.
+
+Verification is read-only but **recomputes the local scores**, invoking the model
+once per coordinate again. It returns 0 for exact reproduction (including an
+error-containing run), 1 for different replay bytes and 2 for invalid evidence or
+an incompatible installation. This is not a new independent study. Verification's
+ordinary summary hashes describe reconstructed outputs; `supplied_run_sha256`
+and `supplied_response_sha256` separately identify the retained bytes. Nondeterministic
+failures may not reproduce; do not repair the retained response to force a match.
+
+Return only the approved `response.json` to the assessor, retain the local bundle
+under the agreed evidence policy, and use the producer's
+`convert-trial-handoff` / `verify-trial-handoff-outcomes` with the original private
+sources. The assessor can then evaluate and compare trial grids. Supplier-side
+recomputation and assessor-side source reconstruction prove different things;
+neither authenticates the other party or establishes acceptable performance.
+
+### Limits and demonstration
+
+The runner requires research mode and rejects enforced or invalid production-policy
+modes before loading inputs/models. It scores raw text only, without MIME, sender,
+authentication or deployed-policy context. Probabilities are not newly calibrated.
+It requires the matching unreleased producer; public 0.11.0 lacks the capability
+and cannot trigger a compatibility fallback.
+
+Limits are 10,000 records, 2–100 trials and 50,000 coordinates; 16 MiB per request,
+template or response; 64 KiB for the run record; 100,000 characters per text; and
+**32 MiB summed UTF-8 message bytes across all scheduled calls**, checked before
+model loading/scoring. Explicit re-verification incurs that work again. Local
+filesystem inputs must be regular, nonsymlink files with trusted ancestors. New
+bundles/files are 0700/0600 on POSIX, and replay enforces private permissions.
+Ordinary rereads detect input changes, not atomic capture or hostile filesystem
+writers. An interrupted publication may leave an incomplete new directory; reuse
+is refused rather than repaired.
+
+From matching reviewed source installations:
+
+```sh
+python scripts/run_trial_handoff_demo.py --out synthetic-local-trial-handoff
+```
+
+This scores two synthetic messages across three slots each using the actual local
+detector, explicitly rechecks those six calls, privately rejoins the response and
+reproduces the resulting trial report. It records **6 initial local calls, 6 replay
+calls, 0 provider calls**. It is not held-out accuracy, independent stochastic
+replication, a field pilot or proof of blind evaluation. The downstream aggregate
+trial report can be displayed in the existing unverified browser view; the local
+run bundle itself is not a browser-supported or signed artifact.
+
 ## What this view does and does not verify
 
 ### Development regressions (unreleased paired producer)

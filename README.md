@@ -90,6 +90,7 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 | Triage a saved suspicious email locally | [Five-minute reported-email workflow](docs/FIVE_MINUTE_WORKFLOW.md) |
 | Inspect your own detector's imported results and paired comparisons | [External predictions walkthrough](docs/EXTERNAL_PREDICTIONS.md) **(unreleased)** |
 | Recheck the bundled detector on synthetic development cases without API keys | [Private local regression scoring and replay](docs/EXTERNAL_PREDICTIONS.md#score-the-bundled-detector-locally-unreleased) **(unreleased)** |
+| Score an approved request without receiving the assessor's labels | [Offline repeated-trial handoff evaluator](docs/EXTERNAL_PREDICTIONS.md#score-a-label-withheld-trial-request-offline-unreleased) **(unreleased)** |
 | Evaluate an inbox before enabling enforcement | [Shadow Inbox](#shadow-inbox-measure-before-enforcement) |
 | Check missing, uncertain and conflicting human reviews | [Two-reviewer comparison and private adjudication queue](docs/LABEL_REVIEW.md) **(unreleased)** |
 | Run a reproducible, synthetic operational pilot | [One-command pilot and its limits](docs/OPERATIONAL_PILOT.md) |

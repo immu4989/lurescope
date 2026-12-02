@@ -46,6 +46,12 @@ def main(argv=None):
     policy_module = importlib.import_module("lurescope.policy")
     calibration = importlib.import_module("lurebench.calibration")
     portable = importlib.import_module("lurescope.portable_tfidf")
+    compatibility = importlib.import_module("lurescope.compatibility")
+    with patch.object(service, "_detector", side_effect=AssertionError("probe loaded a model")):
+        report = compatibility.check_compatibility()
+        if (report["profile"] != "lurescope-producer-capabilities-v2"
+                or len(report["checks"]) != 7 or not report["compatible"]):
+            raise ValueError("installed producer lacks required evaluation capabilities")
     with tempfile.TemporaryDirectory(prefix="lurescope-policy-check-") as directory:
         for objective in ("max_mcc", "target_fpr", "risk_controlled_fpr"):
             policy, _ = calibration.build_policy(
@@ -299,12 +305,66 @@ def main(argv=None):
             else:
                 raise ValueError("installed regression bypassed enforced policy mode")
 
+    from lurebench.trial_handoff import (
+        convert_trial_handoff,
+        prepare_trial_handoff,
+        verify_trial_handoff_outcomes,
+    )
+    from lurebench.trials import evaluate_trials, prepare_trials
+
+    from lurescope.trial_handoff import describe_evaluator, run_trial_handoff, verify_trial_handoff
+
+    with tempfile.TemporaryDirectory(prefix="lurescope-handoff-check-") as directory:
+        work = Path(directory)
+        dataset = work / "private.jsonl"
+        dataset.write_text(
+            '{"id":"private-a","text":"Please verify your bank account","label":1,'
+            '"source":"ai","typology":"phishing"}\n'
+            '{"id":"private-b","text":"Tomorrow is the weekly meeting","label":0,'
+            '"source":"human","typology":"benign"}\n'
+        )
+        with patch.dict(os.environ, {}, clear=True):
+            declaration = describe_evaluator()["detector"]
+            prepare_trials(dataset, work / "study", task="fraud", name=declaration["name"],
+                           context=declaration["context"], trials=3, threshold=.5)
+            plan = work / "study/plan.json"
+            prepare_trial_handoff(dataset, plan, work / "handoff")
+            result = run_trial_handoff(
+                work / "handoff/share/request.json",
+                work / "handoff/share/response-template.json", work / "evaluated",
+            )
+            if result["scoring_calls"] != 6 or result["counts"] != {
+                "scored": 6, "error": 0, "abstained": 0, "pending": 0,
+            }:
+                raise ValueError("installed handoff did not account for six actual local calls")
+            if not verify_trial_handoff(work / "evaluated")["matches_replay"]:
+                raise ValueError("installed local handoff scores did not reproduce")
+            inputs = (dataset, plan, work / "handoff", work / "evaluated/response.json")
+            convert_trial_handoff(*inputs, work / "converted")
+            if not verify_trial_handoff_outcomes(*inputs, work / "converted")["matches_replay"]:
+                raise ValueError("installed assessor rejoin did not reproduce")
+            assessed = evaluate_trials(dataset, plan, work / "converted/outcomes.json")
+            if assessed["state"] != "completed":
+                raise ValueError("installed local handoff lost a completed coordinate")
+            response = work / "evaluated/response.json"
+            response.write_bytes(response.read_bytes() + b" ")
+            if verify_trial_handoff(work / "evaluated")["matches_replay"]:
+                raise ValueError("installed handoff replay accepted changed evidence")
+        with patch.dict(os.environ, {"LURESCOPE_POLICY_ENFORCEMENT": "bound"}, clear=True):
+            try:
+                describe_evaluator()
+            except policy_module.PolicyRequestError:
+                pass
+            else:
+                raise ValueError("installed trial handoff bypassed enforced policy mode")
+
     for name, module in list(sys.modules.items()):
         if name == "lurescope" or name.startswith("lurescope."):
             location = getattr(module, "__file__", None)
             if location is None or not Path(location).resolve().is_relative_to(root):
                 raise ValueError("LureScope import escaped the installed root")
-    print("PASS installed data-only scoring, regression replay, private proof publication, "
+    print("PASS installed data-only scoring, regression and trial handoff replay, "
+          "private proof publication, "
           "and MIME/header limits "
           "with model frameworks blocked")
     return 0

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Extend the offline producer compatibility gate to seven finite behavior checks,
+  including repeated-trial accounting, frequency-sensitive comparisons and private
+  handoff replay. Remove temporary synthetic evidence after each probe; missing
+  capabilities still block publication rather than being inferred from versions.
+
+- Add an identity-bound, offline recipient for repeated-trial handoff requests:
+  declare the bundled model/code/runtime before planning, score text-only inputs
+  once per coordinate without retries, retain explicit errors and reverify exact
+  results privately. Enforce research mode and cumulative work limits. These are
+  deterministic local calls, not stochastic-reliability or deployment evidence.
+
 - Add a local repeated-trial evidence view with outcome coverage, reported case
   patterns and per-trial counts. Reject contradictory displayed arithmetic;
   keep pending ranges distinct from confidence intervals and every result
