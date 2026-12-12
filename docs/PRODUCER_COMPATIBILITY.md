@@ -1,6 +1,6 @@
 # Check the producer actually installed
 
-Unreleased local capability profile, 19 November 2026. A passing source test suite
+Unreleased local capability profile v3. A passing source test suite
 does not mean the public dependency selected by `uv.lock` contains the same code.
 The current source branches add behavior that the locked public LureBench 0.11.0
 does not contain. Both still declare 0.11.0; version labels alone cannot resolve it.
@@ -12,7 +12,7 @@ does not contain. Both still declare 0.11.0; version labels alone cannot resolve
 lurescope check-compatibility
 ```
 
-This prints JSON and exits **0** only if all seven finite synthetic probes pass,
+This prints JSON and exits **0** only if all nine finite synthetic probes pass,
 otherwise **1**. Invalid CLI arguments exit **2**. Each capability is `supported`,
 `missing`, or `failed`; failures never echo exception messages, file paths, or
 environment values. The check does not install, repair, or upgrade anything.
@@ -26,9 +26,11 @@ environment values. The check does not install, repair, or upgrade anything.
 | Repeated-trial accounting | Preserve pending/error/abstained slots, answered-only denominators and duplicate-text records; reject missing/duplicate coordinates and altered retained reports |
 | Repeated-trial comparison v2 | Preserve default v1, opposite per-case changes despite unchanged aggregate accuracy, pending count bounds and exact replay |
 | Private trial handoff | Withhold private fixture fields, reject extra labels/duplicate slots, rejoin reordered responses, and check source/receipt binding |
+| Operational trial groups | Preserve duplicate-text cases, missing/invalid/unlisted attributes, empty expected groups and pending bounds; reject injected language defaults and altered source/report bytes |
+| Operational group comparison | Retain opposite per-case changes despite unchanged group accuracy; distinguish removed wrong answers from correct answers; reject changed ordered partitions/thresholds and altered source/report bytes |
 
 There are no detector constructors, provider calls, credential reads, network
-requests or retained report files. The v2 profile creates private temporary
+requests or retained report files. The v3 profile creates private temporary
 synthetic evidence directories and removes them after each probe, including on
 failure. Fixed scores are fixtures, not model measurements. It requires a writable
 temporary directory. Ordinary Python imports may create bytecode caches;
@@ -42,6 +44,20 @@ An adversarial dependency could imitate the probes. Preserve normal supply-chain
 verification, testing and operator approval; this is an additional compatibility
 gate, not their replacement. Moderation remains a content-safety proxy, not a
 calibrated fraud classifier.
+
+The group probes use five synthetic records, two trials and hand-derived counts.
+They check read-only replay and each source binding, but do not exhaustively test
+all grouping selectors, populations, tasks, bounds or maximum-size reports. The
+browser has a separate validation/test suite; passing this command does not
+validate arbitrary uploaded evidence or imply browser/producer schema equivalence.
+The diagnostic profile identifier changes from v2 to v3; evidence schemas and
+CLI exit codes remain unchanged. Scripts reading the old profile must review this
+expanded requirement rather than treating seven passing checks as sufficient.
+
+[NIST's MEASURE guidance](https://airc.nist.gov/airmf-resources/playbook/measure/)
+motivates context-specific evaluation and attention to subgroup failures. These
+finite implementation checks support reproducible tooling, not NIST conformance,
+representativeness, fairness, agency approval or successful real-world evaluation.
 
 ## Avoid an adjacent checkout masking a release gap
 

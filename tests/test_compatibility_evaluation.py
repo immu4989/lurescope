@@ -144,6 +144,6 @@ def test_older_four_successes_cannot_hide_missing_evaluation_capabilities(monkey
         ),
     )
     report = compatibility.check_compatibility()
-    assert report["profile"] == "lurescope-producer-capabilities-v2"
+    assert report["profile"] == "lurescope-producer-capabilities-v3"
     assert not report["compatible"]
-    assert [row["status"] for row in report["checks"]] == ["supported"] * 4 + ["missing"] * 3
+    assert [row["status"] for row in report["checks"]] == ["supported"] * 4 + ["missing"] * 5

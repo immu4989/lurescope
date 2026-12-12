@@ -15,8 +15,9 @@ import math
 from dataclasses import asdict
 
 from .compatibility_evaluation import trial_accounting, trial_comparison, trial_handoff
+from .compatibility_groups import trial_group_comparison, trial_groups
 
-PROFILE = "lurescope-producer-capabilities-v2"
+PROFILE = "lurescope-producer-capabilities-v3"
 
 
 class _MissingCapability(Exception):
@@ -134,6 +135,9 @@ _PROBES = (
     ("repeated-trial-accounting", "lurebench.trials", trial_accounting),
     ("repeated-trial-comparison-v2", "lurebench.trial_comparison", trial_comparison),
     ("private-trial-handoff", "lurebench.trial_handoff", trial_handoff),
+    ("operational-trial-groups", "lurebench.trial_slices", trial_groups),
+    ("operational-trial-group-comparison", "lurebench.trial_slice_comparison",
+     trial_group_comparison),
 )
 
 

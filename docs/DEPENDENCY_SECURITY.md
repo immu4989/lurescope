@@ -1,5 +1,27 @@
 # Dependency security review
 
+## Companion Accelerate review — 12 December 2026
+
+The optional LureBench model stack's Accelerate risk remains separate from
+LureScope's default API dependency graph. The
+[upstream maintainer](https://github.com/huggingface/accelerate/issues/4525)
+declined a fix for the documented checkpoint load-time risk and intends to seek
+CVE withdrawal. That is not proof of withdrawal or remediation. The
+[advisory](https://github.com/advisories/GHSA-4j2p-28q2-5m79) still lists no patched
+version; static inspection of the
+[1.16.0 tagged loader](https://github.com/huggingface/accelerate/blob/v1.16.0/src/accelerate/utils/modeling.py#L1748-L1756)
+still shows the unchecked index-to-shard path join at that location. This does
+not establish runtime reachability through every adapter or deployment.
+
+The offline alert comparator's `outside_reported_range` and
+`no_reported_range_matches` (CLI exit 0) describe only supplied range membership,
+not a security approval. Regression fixtures retain the lack of a reported fix
+even when a synthetic lock selects a version above the advisory cutoff. No
+dependency version, advisory state, model-loading authorization or deployed
+environment changed during this review. Keep the service's explicit operator
+opt-in and immutable model-revision gate; no model weights were downloaded or
+executed. The alert counts below remain dated historical snapshots.
+
 ## Mandatory installer-policy checks
 
 CI and the low-privilege release build now require the explicit pip-policy tests

@@ -26,7 +26,8 @@ fairness or deployment safety. The unreleased LureScope browser now displays
 [single-study group reports](EVIDENCE_EXPLORER.md#operational-group-report-claims),
 including coverage gaps, with neutral reported/unverified status. It checks
 aggregate accounting, not source membership or hashes; use the producer CLI for
-exact replay. The seven-probe compatibility profile does **not** cover this schema.
+exact replay. The [v3 compatibility profile](PRODUCER_COMPATIBILITY.md) includes a
+finite producer group-accounting probe, separate from browser validation.
 
 For two runs, the producer's `compare-trial-slices` and
 `verify-trial-slice-comparison` additionally require the same dataset, task,
@@ -36,12 +37,23 @@ the pooled score improves. Use both original plans, both outcome files and both
 slice declarations; changed cohorts are rejected, not silently intersected.
 This comparison is also private and descriptive. The unreleased browser now
 [displays group comparisons](EVIDENCE_EXPLORER.md#cross-run-operational-group-comparison-claims)
-without authenticating their sources or selecting a winner. The current
-compatibility profile does not probe this format. See the producer guide for
+without authenticating their sources or selecting a winner. The v3 profile adds
+a finite producer comparison probe; it does not certify arbitrary reports or
+establish public-release support. See the producer guide for
 exact commands and the distinction between accounting completion and performance
 acceptance.
 
 ## Try it with synthetic data
+
+For an approved independent reviewer who is allowed to see the full labeled source,
+the paired producer now offers a source-only
+[private review bundle](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/TRIAL_REVIEW_BUNDLE.md).
+It packages the seven group-comparison inputs and exact report for one-command
+offline replay after relocation. This is not the label-withheld supplier handoff:
+it contains raw messages, labels and metadata and must remain private. LureScope
+displays only its `report.json` as reported/unverified; it does not verify the
+bundle or inherit trust from a supplied CLI result. The nine-probe consumer profile
+does not add a bundle-protocol requirement.
 
 In a reviewed LureBench checkout and development virtual environment
 (installation may fetch build tooling; the tutorial itself is offline):
@@ -362,6 +374,70 @@ Use `lurescope regressions verify` in each run's matching trusted runtime for
 that separate check. No browser support, policy enforcement or held-out claim
 is added. See the producer's
 [change-review limits](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/COMMUNITY_RESEARCH_ROADMAP.md#compare-candidate-changes-without-cancelling-new-failures).
+
+## Inspect reference-label sensitivity (unreleased)
+
+Disputed human references can reverse an apparent detector improvement. The
+paired source-branch LureBench workflow retains all cases and computes finite
+candidate-minus-baseline count bounds over permitted reference labels, with a
+separate envelope for pending trial completions. It does not change the corpus,
+run models, select a winner or estimate confidence intervals. See the producer's
+[offline demo, preparation and replay guide](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/LABEL_SENSITIVITY.md).
+
+Inspect a private report using the matching unreleased LureScope checkout:
+
+```sh
+lurescope inspect-label-sensitivity private-label-sensitivity.json
+```
+
+This CLI-only inspector admits at most 8 MiB, checks exact supported fields and
+integer types, independently recomputes case/aggregate bounds and reconciles the
+complete two-reviewer matrix. Exit 0 means internally consistent arithmetic;
+exit 2 means rejected input. Success always reports `reported_unverified` and
+`source_verified: false`. It cannot verify the supplied hashes against original
+sources, associate individual reviews with cases, or authenticate model execution.
+Use the producer's six-source `verify-label-sensitivity` command for exact replay.
+
+Reports contain raw IDs, labels, counts and hashes: keep them private, even when
+message bodies are absent. Producer reports above 8 MiB are not supported by
+this consumer; do not silently remove cases. This workflow is not integrated
+with the browser, the existing nine-file review bundle, or the nine-probe
+compatibility gate. It is not in public PyPI 0.11.0.
+
+## Inspect conditional reference rates (unreleased)
+
+A disputed reference can change both an error count and how many cases belong
+to the benign/fraud class. Dividing independently bounded counts does not give
+the exact rate range. The paired producer's
+[conditional-rate workflow](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/LABEL_RATES.md)
+optimizes class membership and each count difference together, with the same
+reference class and denominator for baseline and candidate.
+
+```sh
+lurescope inspect-label-rates private-label-rates.json
+```
+
+The independent consumer checks the complete nested count report and recomputes
+false-positive response, false-negative response and class-specific no-decision
+rate bounds. Endpoints retain exact signed count numerators and scheduled-slot
+denominators; no floating-point rounding decides a direction. A class may be
+always present, sometimes absent or always absent under allowed references.
+Bounds condition on the class existing, and an absent rate is `null`, not zero.
+Original-label rates can also be undefined or outside the allowed-reference bounds.
+
+All scheduled slots remain in the selected class's denominator, including errors,
+abstentions and pending work. No-decision counts include all three; pending slots
+may complete either as a decision or a nonresponse. A lower error-response rate
+can accompany more no-decisions and does not by itself establish improvement.
+Separate metric/class endpoints need not be attainable simultaneously. These are
+finite sensitivity envelopes, not confidence intervals or population predictions.
+
+Whole-file intake is capped at 8 MiB. Exit 0 means internally consistent supplied
+claims, always `reported_unverified` and `source_verified: false`; exit 2 means
+rejected input. Use the producer's six-source `verify-label-rates` for exact
+read-only source replay. Both the nested report and console output remain private.
+No browser, staffing/cost projection, new model calls, deployment approval or
+change to the nine-probe compatibility gate is included.
 
 ### Existing browser boundary (unchanged)
 

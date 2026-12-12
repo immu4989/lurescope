@@ -1241,6 +1241,101 @@ pip-oracle tests skip unless `LURE_PIP_PYTHON` is set; it was explicitly set in
 the runs above. Existing warnings, optional skips and release gaps remain.
 No public package release, deployment or default-branch merge was performed.
 
+## Operational-group installed-producer gate — profile v3
+
+The compatibility command now requires nine finite behavior checks, including
+single-study operational groups and same-partition comparisons. Five synthetic
+records share one text; two trials preserve opposite class-specific changes,
+empty groups, missing/invalid/unlisted attributes, nonresponses and pending work.
+Reference counts are hand-derived. Replay checks retain input bytes/mtime and
+reject altered reports and every changed source; valid but different thresholds
+and ordered partitions also reject. The probe does not authenticate execution,
+establish fairness, certify NIST conformance or validate arbitrary browser input.
+
+- Full paired-source Scope suite: **3,063 passed / 10 skipped / 16 warnings**.
+  The explicit pip-policy checks were enabled. Optional visualization coverage
+  was not enabled in this environment; skips are not evidence of support.
+- Mutation tests exercise dropped groups, false coverage/completion, fabricated
+  empty-group accuracy, private-field leakage, false source bindings, replay
+  writes, tamper-blind verifiers, cancelled harms, swapped expected-class counts,
+  hidden pending work, false recovery claims and injected language defaults.
+- Both packages built using the repository's hash-pinned build tooling. The
+  installed consumer check passed outside the checkout against both local
+  wheels, with model-loading frameworks blocked; all nine capabilities passed.
+  The producer source itself was unchanged during this milestone.
+- The isolated consumer command against public LureBench 0.11.0 exited **1**,
+  with unsupported capabilities retained rather than waived. Public readiness
+  is still not achieved; no version or dependency pin was changed.
+- Ruff and whitespace checks passed. Temporary probe evidence is removed after
+  success and failure; build artifacts and test logs remain private under
+  `/private/tmp/lure-group-capability.EgqNFb`.
+
+These are local checks, not completed GitHub CI, a published package, an installed
+environment audit, or independent external review. The earlier Accelerate finding
+and coordinated-release requirement remain. Nothing from this milestone was
+pushed, merged, released or deployed.
+
+## Independent reference-label sensitivity — 11 December 2026
+
+The new private CLI inspector independently reconstructs every case and aggregate
+bound, retains missing/uncertain/disputed review coverage, and reconciles the
+complete 16-pair matrix. It imports no producer calculator and never upgrades
+internally consistent arithmetic to authenticated source evidence. Reports remain
+`reported_unverified` with `source_verified: false`.
+
+- Full paired-source suite: **4,513 passed / 10 skipped / 16 warnings**, with
+  explicit pinned pip-policy checks. Optional visualization tests were not enabled.
+- **1,450** focused tests passed both locally and from the built source archive:
+  independent literal fixtures, malformed/oversized input, forged arithmetic,
+  review/reference contradictions, all outcome states, limits and CLI routing.
+- Both hash-pinned package builds passed artifact gates. The installed consumer
+  check, outside the checkout on Python **3.12.13**, now exercises a real report
+  from the installed producer through the consumer CLI and rejects a changed bound.
+  Model frameworks were blocked. A separate Python **3.11.15** run used no site
+  packages and confirmed that CLI inspection imports no LureBench modules.
+- The paired producer's final full suite passed **5,309 tests**, with 54 skips
+  and 15 existing warnings. It supplies exact private source replay, separate
+  from this report-only inspection. The offline demo uses synthetic fixed scores.
+- Both offline lock checks, Ruff and whitespace checks passed. Private artifacts
+  and logs are in `/private/tmp/lure-label-verification.z3hZxB`.
+
+This CLI-only format is not added to the browser, nine-file operational review
+bundle or nine-probe producer compatibility profile. The public 0.11.0 producer
+capability gap and unresolved dependency finding remain; no deployment or external
+validation is implied. Nothing from this milestone was pushed or released.
+
+## Conditional reference-rate inspection — 12 December 2026
+
+The separate CLI validates the complete nested count report, then independently
+recomputes all four conditional rate envelopes with exact rational comparisons.
+It preserves potentially absent reference classes, no-decisions, pending
+completions and canonical unreduced denominators. It never labels internally
+consistent arithmetic as authenticated source evidence.
+
+- Full paired-source suite: **5,851 passed / 10 skipped / 16 warnings**, with
+  the explicit pinned pip-policy tests enabled. Visualization extras were absent.
+- **1,338** new literal-fixture, adversarial, limit and CLI tests passed locally
+  and from the extracted source archive. Producer builders/calculations are not
+  imported by the independent consumer. The paired producer passed **6,376**
+  full-suite tests (54 skips, 15 warnings) and **1,067** new archive-focused tests.
+- Both reviewed hash-pinned builds and artifact gates passed. The installed
+  paired consumer check passed outside the checkout on Python **3.12.13**,
+  with model frameworks blocked. It inspected an actual installed-producer rate
+  report and rejected fabricated class-presence guarantees. A separate Python
+  **3.11.15** CLI run used no site packages and imported no producer modules.
+- The offline synthetic demo and exact producer replay passed. Original labels,
+  outcomes and earlier v1 report formats remain unchanged. No provider calls,
+  actual private messages, reviewer identities or model measurements were used.
+- Offline locks, Ruff and whitespace checks passed; verification artifacts are
+  private under `/private/tmp/lure-rate-verification.Xn7fP7`.
+
+The result remains `reported_unverified` with `source_verified: false`. Missing
+classes are not zero rates, and marginal bounds are not a joint confusion matrix,
+confidence interval or population estimate. This remains CLI-only, not browser
+support, economic-benefit evidence, certification or deployment authorization.
+Existing public-version capability gaps and earlier dependency findings remain
+separate; no push, release or deployment occurred.
+
 ## Remaining external work
 
 Independent external pilot validation and coordinated producer/consumer release

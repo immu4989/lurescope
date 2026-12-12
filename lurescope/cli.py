@@ -4169,8 +4169,50 @@ def _capacity(argv: Sequence[str]) -> int:
         return 2
 
 
+def _inspect_label_sensitivity(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="lurescope inspect-label-sensitivity")
+    parser.add_argument("report", help="private source-branch report; no source verification")
+    args = parser.parse_args(argv)
+    from .label_sensitivity import validate_label_sensitivity_report
+    from .local_io import read_regular_file
+
+    try:
+        raw = read_regular_file(Path(args.report), maximum=8 * 1024 * 1024,
+                                label="private label sensitivity report")
+        result = validate_label_sensitivity_report(raw)
+        print(json.dumps(result, indent=2, sort_keys=True, allow_nan=False))
+        return 0
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+        print(f"! label sensitivity inspection rejected ({type(exc).__name__}); "
+              "no source authentication or model calls", file=sys.stderr)
+        return 2
+
+
+def _inspect_label_rates(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="lurescope inspect-label-rates")
+    parser.add_argument("report", help="private conditional-rate report; no source verification")
+    args = parser.parse_args(argv)
+    from .label_rates import validate_label_rates_report
+    from .local_io import read_regular_file
+
+    try:
+        raw = read_regular_file(Path(args.report), maximum=8 * 1024 * 1024,
+                                label="private conditional rate report")
+        result = validate_label_rates_report(raw)
+        print(json.dumps(result, indent=2, sort_keys=True, allow_nan=False))
+        return 0
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+        print(f"! conditional rate inspection rejected ({type(exc).__name__}); "
+              "no source authentication or model calls", file=sys.stderr)
+        return 2
+
+
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "inspect-label-rates":
+        return _inspect_label_rates(args[1:])
+    if args and args[0] == "inspect-label-sensitivity":
+        return _inspect_label_sensitivity(args[1:])
     if args and args[0] == "check-compatibility":
         from .compatibility import main as compatibility_main
 

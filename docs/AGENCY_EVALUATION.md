@@ -58,6 +58,12 @@ coverage, disagreements and uncertainty, with a private human-review queue and
 read-only replay. It does not authenticate reviewers, adjudicate automatically,
 or turn agreement into proof of correctness or independence.
 The label/body-free prediction template is not a sequestered evaluation service.
+The source branch also supports [reference-count and conditional-rate sensitivity](EXTERNAL_PREDICTIONS.md#inspect-reference-label-sensitivity-unreleased):
+keep disputed/unreviewed cases, expose potentially absent reference classes and
+check whether the reported direction depends on those assumptions. This is a
+diagnostic before adjudication, not permission to waive incomplete-label stop
+conditions. No sampling uncertainty, real loss estimate or deployment decision
+is inferred from the finite envelopes.
 Hashes are not authentication, anonymization, or trusted timestamps. OSCAL exports
 are limited observations, not control-satisfaction or authorization decisions.
 

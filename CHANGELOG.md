@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Record the companion Accelerate upstream position and retain advisory-range
+  versus remediation regression checks. No dependency, loading gate, advisory
+  state or deployment is changed by this review.
+
+- Add independent inspection of exact conditional reference-rate envelopes.
+  Reconcile the nested count report, recompute rational endpoints and class
+  presence, and reject silently reduced or fabricated endpoint denominators.
+  Preserve no-decision and pending outcomes; a potentially absent class is never
+  a zero error rate. Inspection is CLI-only and remains reported/unverified.
+
+- Add independent, bounded CLI inspection of reference-label sensitivity reports.
+  Recompute every case and aggregate interval, reconcile all review-pair counts,
+  and reject forged arithmetic without importing producer calculations. Successful
+  inspection remains reported/unverified, not source authentication. Includes
+  literal independent fixtures and paired installed-package checks; no browser
+  integration or compatibility-profile change is implied.
+
+- Extend the offline installed-producer gate to nine finite checks (profile v3),
+  adding operational group accounting and comparisons. Preserve unknown/empty
+  groups, pending bounds, opposite case changes and nonresponses; check raw-field
+  absence, all source bindings, read-only replay and mismatched study rejection.
+  Private synthetic probes do not certify fairness, provenance or release readiness.
+
 - Require the explicit pip security-policy resolver tests in CI and before
   release packaging, using pinned pip, pytest and packaging tools. Checks use
   synthetic offline wheels and do not establish third-party runtime compatibility.

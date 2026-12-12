@@ -79,8 +79,9 @@ The bounded browser profile supports up to 32 declared groups plus the three
 unclassified buckets, 100 trials and 50,000 planned observations, subject to the
 8 MiB file limit. The producer's larger file allowance is not a browser promise.
 Names, small counts and unsalted hashes may identify sensitive populations;
-reports are not anonymized and are not automatically uploaded. These new views
-are not additional probes in the seven-check producer compatibility profile.
+reports are not anonymized and are not automatically uploaded. The
+[v3 producer compatibility profile](PRODUCER_COMPATIBILITY.md) now includes a
+finite group-report probe; browser validation remains separate.
 
 ## Cross-run operational-group comparison claims
 
@@ -111,8 +112,9 @@ counts, a present signature or successful replay never become a deployment pass.
 
 The same 8 MiB/125,000-value browser limits apply. No upload, new inference,
 automatic group inference, suppression or publication is performed. Names,
-small counts and hashes can remain identifying. This view does not extend the
-seven-probe producer compatibility profile or establish public-release support.
+small counts and hashes can remain identifying. The v3 compatibility profile
+includes a finite producer comparison probe, not browser conformance or
+public-release support.
 
 The distinction between fixed-benchmark and generalized performance follows
 the motivation in [NIST AI 800-3](https://www.nist.gov/publications/expanding-ai-evaluation-toolbox-statistical-models),

@@ -11,6 +11,7 @@ import contextlib
 import hashlib
 import importlib
 import io
+import json
 import math
 import os
 import sys
@@ -25,6 +26,72 @@ class ForbidModelFrameworks:
         if fullname.split(".")[0] in {"pickle", "joblib", "sklearn", "numpy", "torch"}:
             raise ImportError("executable model framework forbidden in portable serving check")
         return None
+
+
+def _check_label_sensitivity():
+    """Exercise both installed CLIs using synthetic inputs, never real inference."""
+    from lurebench.label_evidence import prepare_label_evidence
+    from lurebench.label_rates import write_label_rates
+    from lurebench.label_sensitivity import write_label_sensitivity
+    from lurebench.schema import Lure, save_jsonl
+    from lurebench.trials import prepare_trials
+
+    from lurescope.cli import main as scope_cli
+
+    with tempfile.TemporaryDirectory(prefix="lurescope-reference-install-") as directory:
+        work = Path(directory)
+        dataset = work / "messages.jsonl"
+        save_jsonl([Lure("synthetic", "Synthetic installed fixture", 1, "human", "phishing")],
+                   dataset)
+        sources = [dataset]
+        for name, score in (("baseline", .1), ("candidate", .9)):
+            study = work / name
+            prepare_trials(dataset, study, task="fraud", name=name,
+                           context="synthetic-installed-check", trials=2, threshold=.5)
+            outcomes = json.loads((study / "outcomes.json").read_bytes())
+            for row in outcomes["outcomes"]:
+                row.update(status="scored", score=score)
+            observed = work / f"{name}-observed.json"
+            observed.write_text(json.dumps(outcomes))
+            sources.extend((study / "plan.json", observed))
+        evidence = work / "evidence.json"
+        prepare_label_evidence(dataset, evidence, reviewers=["synthetic-a", "synthetic-b"],
+                               rubric="synthetic-installed-check")
+        report_path = work / "report.json"
+        report = write_label_sensitivity(*sources, evidence, report_path)
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            result = scope_cli(["inspect-label-sensitivity", str(report_path)])
+        inspected = json.loads(captured.getvalue())
+        if (result != 0 or inspected["status"] != "reported_unverified"
+                or inspected["source_verified"] is not False
+                or inspected["original"]["correct"] != 2
+                or inspected["observed"]["correct"] != {
+                    "lower": -2, "upper": 2, "direction": "unresolved",
+                }):
+            raise ValueError("installed reference inspector lost sensitivity or overstated trust")
+        report["analysis"]["observed"]["correct"]["lower"] = 2
+        report_path.write_text(json.dumps(report))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            if scope_cli(["inspect-label-sensitivity", str(report_path)]) != 2:
+                raise ValueError("installed reference inspector accepted forged arithmetic")
+        rate_path = work / "rates.json"
+        rates = write_label_rates(*sources, evidence, rate_path)
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            result = scope_cli(["inspect-label-rates", str(rate_path)])
+        inspected = json.loads(captured.getvalue())
+        false_alarm = inspected["analysis"]["metrics"]["false_positive_response"]
+        if (result != 0 or inspected["status"] != "reported_unverified"
+                or inspected["source_verified"] is not False
+                or false_alarm["class_presence"] != "sometimes_absent"
+                or false_alarm["observed"]["lower"] != {"numerator": 2, "denominator": 2}):
+            raise ValueError("installed rate inspector lost conditional class or neutral trust")
+        rates["analysis"]["metrics"]["false_positive_response"]["class_presence"] = "always_present"
+        rate_path.write_text(json.dumps(rates))
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            if scope_cli(["inspect-label-rates", str(rate_path)]) != 2:
+                raise ValueError("installed rate inspector accepted a fabricated class guarantee")
 
 
 def main(argv=None):
@@ -49,9 +116,10 @@ def main(argv=None):
     compatibility = importlib.import_module("lurescope.compatibility")
     with patch.object(service, "_detector", side_effect=AssertionError("probe loaded a model")):
         report = compatibility.check_compatibility()
-        if (report["profile"] != "lurescope-producer-capabilities-v2"
-                or len(report["checks"]) != 7 or not report["compatible"]):
+        if (report["profile"] != "lurescope-producer-capabilities-v3"
+                or len(report["checks"]) != 9 or not report["compatible"]):
             raise ValueError("installed producer lacks required evaluation capabilities")
+        _check_label_sensitivity()
     with tempfile.TemporaryDirectory(prefix="lurescope-policy-check-") as directory:
         for objective in ("max_mcc", "target_fpr", "risk_controlled_fpr"):
             policy, _ = calibration.build_policy(
