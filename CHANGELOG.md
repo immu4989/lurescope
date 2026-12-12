@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Require the explicit pip security-policy resolver tests in CI and before
+  release packaging, using pinned pip, pytest and packaging tools. Checks use
+  synthetic offline wheels and do not establish third-party runtime compatibility.
+
 - Package an explicit pip constraints file matching the reviewed uv security
   floors, with offline resolver tests for direct/transitive conflicts and
   non-installation of unrequested packages. This opt-in policy does not resolve

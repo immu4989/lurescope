@@ -9,6 +9,24 @@ from packaging.version import Version
 ROOT = Path(__file__).parents[1]
 
 
+def test_pip_policy_is_required_before_ci_and_release_packaging():
+    for filename, following in (("ci.yml", "Build distributions"),
+                                ("release.yml", "Build and verify distributions")):
+        source = (ROOT / ".github" / "workflows" / filename).read_text()
+        marker = "      - name: Verify explicit pip security policy\n"
+        assert source.count(marker) == 1
+        body = source.split(marker, 1)[1].split("      - name:", 1)[0]
+        for required in ("--from pip==26.3", "--with pytest==9.1.1",
+                         "--with packaging==26.3", 'LURE_PIP_PYTHON="$policy_python"',
+                         '"$policy_python" -I -m pytest -q',
+                         "tests/test_dependency_security.py "
+                         "tests/test_pip_security_constraints.py"):
+            assert required in body
+        assert "if:" not in body and "continue-on-error" not in body
+        assert "||" not in body and "--no-deps" not in body
+        assert source.index(marker) < source.index("      - name: " + following)
+
+
 def test_packaged_pip_constraints_match_reviewed_uv_security_floors():
     from packaging.requirements import Requirement
 

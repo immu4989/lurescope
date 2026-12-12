@@ -1,5 +1,14 @@
 # Dependency security review
 
+## Mandatory installer-policy checks
+
+CI and the low-privilege release build now require the explicit pip-policy tests
+before packaging. The isolated tool environment pins pip 26.3, pytest 9.1.1 and
+packaging 26.3. Tool setup may download packages; the resolver tests themselves
+use only synthetic local wheels with offline dry runs. Local runs remain opt-in
+through `LURE_PIP_PYTHON`. This does not make the constraints automatic for users,
+prove actual third-party runtime compatibility, or authorize a release.
+
 ## Retained alert review — 1 December 2026
 
 A fresh, paginated, read-only GitHub lookup returned 19 open LureBench alerts and
