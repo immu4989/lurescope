@@ -1336,6 +1336,40 @@ support, economic-benefit evidence, certification or deployment authorization.
 Existing public-version capability gaps and earlier dependency findings remain
 separate; no push, release or deployment occurred.
 
+## Private browser reference-label review
+
+The browser now independently reconstructs reference-count and conditional-rate
+reports, retaining exact fractions, absent classes, pending outcomes and all
+16 reviewer pairs. This extends the earlier CLI-only milestones without changing
+their wire formats or granting source authentication or deployment approval.
+
+- Full paired-source suite: **5,900 passed / 10 skipped / 16 warnings**, with
+  explicit pinned pip-policy checks. All **220 browser tests** passed.
+- New browser oracles independently enumerate **200 small cohorts**. Python/JS
+  parity checks cover malformed inputs, raw numeric spellings, class absence,
+  maximum scheduled slots and browser-budget rejection of valid larger reports.
+- Both packages passed hash-pinned builds and artifact gates. Installed browser
+  checks and the model-blocked installed consumer check passed outside checkout.
+  Extracted source-archive checks passed **56 Python tests** (one warning) and
+  **55 Node tests**. The paired producer passed **6,380 tests**, with 54 skips
+  and 15 warnings. Changed files matched the tested source archives byte-for-byte
+  before this documentation-only verification record was added.
+- A local browser check displayed the synthetic rate fixture, all warnings,
+  exact fractions and reviewer coverage. At a 390-pixel viewport, wide tables
+  stayed within their scroll regions without widening the page. Clear evidence
+  removed displayed results. Keyboard scrolling was not conclusively verified.
+  A second installed-package preview reached the standalone engine-ready state,
+  but its file-chooser check was interrupted by the browser-control connection;
+  that interrupted interaction is not counted as a passing check.
+- Offline dependency-lock checks, Ruff and whitespace checks passed. Logs and
+  artifacts remain private under `/private/tmp/lure-browser-labels.FixL5V`.
+
+This is bounded report inspection, not a completed accessibility audit, signature
+authentication, source replay, model-effectiveness study or external pilot. The
+8 MiB / depth-64 / 125,000-value browser budget remains unchanged; use the private
+CLI for larger reports. Existing release gaps and dependency findings remain
+separate. No public package release or production deployment was performed.
+
 ## Remaining external work
 
 Independent external pilot validation and coordinated producer/consumer release

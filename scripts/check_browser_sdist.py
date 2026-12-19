@@ -17,9 +17,11 @@ REQUIRED = (
     "scripts/check_browser_sdist.py", "space/model.json",
     "lurescope/models/tfidf-logreg-fraud.json", "lurescope/static/model.json",
     "lurescope/static/index.html", "lurescope/static/browser-engine.js",
+    "lurescope/static/label-evidence.js",
     "lurescope/static/evidence-explorer.js", "lurescope/static/capacity-planner.js",
     "lurescope/static/capacity-ui.js", "tests/browser_engine.test.cjs",
-    "tests/evidence_explorer.test.cjs", "tests/workbench_ui.test.cjs",
+    "tests/evidence_explorer.test.cjs", "tests/label_evidence.test.cjs",
+    "tests/workbench_ui.test.cjs",
     "tests/capacity_planner.test.cjs", "tests/capacity_ui.test.cjs",
     "tests/fixtures/cluster-uncertainty.json",
     "tests/fixtures/prediction-import.json",
@@ -28,6 +30,8 @@ REQUIRED = (
     "tests/fixtures/trial-slice-comparison.json", "tests/test_browser_trial_slice_comparison.py",
     "tests/fixtures/authentication-results.json",
     "tests/test_browser_email_risk.py",
+    "tests/test_browser_label_evidence.py",
+    "tests/fixtures/label-sensitivity.json", "tests/fixtures/label-rates.json",
 )
 
 

@@ -12,7 +12,10 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "lurescope/static"
-SCRIPTS = ("browser-engine.js", "evidence-explorer.js", "capacity-planner.js", "capacity-ui.js")
+SCRIPTS = (
+    "browser-engine.js", "label-evidence.js", "evidence-explorer.js",
+    "capacity-planner.js", "capacity-ui.js",
+)
 
 
 def stamped_html(root: Path = ROOT) -> str:

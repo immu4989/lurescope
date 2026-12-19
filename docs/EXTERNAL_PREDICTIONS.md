@@ -390,7 +390,7 @@ Inspect a private report using the matching unreleased LureScope checkout:
 lurescope inspect-label-sensitivity private-label-sensitivity.json
 ```
 
-This CLI-only inspector admits at most 8 MiB, checks exact supported fields and
+This CLI inspector admits at most 8 MiB, checks exact supported fields and
 integer types, independently recomputes case/aggregate bounds and reconciles the
 complete two-reviewer matrix. Exit 0 means internally consistent arithmetic;
 exit 2 means rejected input. Success always reports `reported_unverified` and
@@ -400,9 +400,13 @@ Use the producer's six-source `verify-label-sensitivity` command for exact repla
 
 Reports contain raw IDs, labels, counts and hashes: keep them private, even when
 message bodies are absent. Producer reports above 8 MiB are not supported by
-this consumer; do not silently remove cases. This workflow is not integrated
-with the browser, the existing nine-file review bundle, or the nine-probe
-compatibility gate. It is not in public PyPI 0.11.0.
+this consumer; do not silently remove cases. The matching source branch also
+offers a [private browser review](EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates)
+of the same arithmetic, with an additional 125,000-value intake budget. It
+displays aggregate counts and every reviewer-state pair without copying case
+identifiers to the summary. Neither interface authenticates reviewers or adds
+this format to the nine-file review bundle or nine-probe compatibility gate.
+It is not in public PyPI 0.11.0 or necessarily the hosted lab.
 
 ## Inspect conditional reference rates (unreleased)
 
@@ -436,8 +440,11 @@ Whole-file intake is capped at 8 MiB. Exit 0 means internally consistent supplie
 claims, always `reported_unverified` and `source_verified: false`; exit 2 means
 rejected input. Use the producer's six-source `verify-label-rates` for exact
 read-only source replay. Both the nested report and console output remain private.
-No browser, staffing/cost projection, new model calls, deployment approval or
-change to the nine-probe compatibility gate is included.
+The source branch's [private browser review](EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates)
+also shows these exact fractions and undefined-class limits. Its 125,000-value
+JSON budget is additional to the 8 MiB cap; keep larger reports in the CLI
+workflow rather than removing cases. No staffing/cost projection, new model
+calls, deployment approval or change to the nine-probe gate is included.
 
 ### Existing browser boundary (unchanged)
 

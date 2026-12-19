@@ -1,8 +1,10 @@
 (function (root, factory) {
-  const api = factory();
+  const labels = typeof module === "object" && module.exports
+    ? require("./label-evidence.js") : root && root.LureScopeLabelEvidence;
+  const api = factory(labels);
   if (typeof module === "object" && module.exports) module.exports = api;
   if (root) root.LureScopeEvidence = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (labelEvidence) {
   "use strict";
 
   const MAX_ARTIFACT_BYTES = 8 * 1024 * 1024;
@@ -93,6 +95,7 @@
         new TextEncoder().encode(text).length > MAX_ARTIFACT_BYTES) fail();
     let index = 0;
     let nodes = 0;
+    let integerTokensOnly = true;
     const whitespace = () => { while (/[ \t\r\n]/.test(text[index] || "x")) index += 1; };
     const string = () => {
       if (text[index] !== '"') fail();
@@ -149,10 +152,20 @@
       const scalar = JSON.parse(text.slice(start, index));
       if (typeof scalar === "number" && (!Number.isFinite(scalar) ||
           (Number.isInteger(scalar) && !Number.isSafeInteger(scalar)))) fail();
+      if (typeof scalar === "number" &&
+          (!/^-?(0|[1-9]\d*)$/.test(text.slice(start, index)) || index - start > 6)) {
+        integerTokensOnly = false;
+      }
     };
     scan(0); whitespace();
     if (index !== text.length) fail();
-    return JSON.parse(text);
+    const value = JSON.parse(text);
+    // These formats contain only bounded integer numbers. Do not lose the
+    // distinction between JSON 1 and 1.0/1e0 when JavaScript decodes both as 1.
+    // Other artifact formats retain their existing floating-point contract.
+    if (value && ["lurebench-label-sensitivity-v1", "lurebench-label-rates-v1"].includes(value.schema)
+        && !integerTokensOnly) fail();
+    return value;
   }
 
   function decodeBase64(value) {
@@ -3151,11 +3164,98 @@
     return summary;
   }
 
+  function labelEvidenceSummary(value, meta) {
+    if (!labelEvidence) throw new Error("Reference-label inspector failed to load");
+    const rates = value.schema === "lurebench-label-rates-v1";
+    let inspection, referenceInspection;
+    try {
+      inspection = rates ? labelEvidence.validateRates(value) : labelEvidence.validateSensitivity(value);
+      referenceInspection = rates ? labelEvidence.validateSensitivity(value.reference_report) : inspection;
+    } catch (error) {
+      // Keep report identifiers and untrusted values out of user-facing errors.
+      throw new Error("Invalid reference-label evidence: review the format, limits and arithmetic");
+    }
+    const reference = rates ? value.reference_report : value;
+    const analysis = reference.analysis;
+    const signed = n => n > 0 ? `+${n}` : String(n);
+    const fraction = endpoint => endpoint === null ? "Not measurable"
+      : `${signed(endpoint.numerator)}/${endpoint.denominator}`;
+    const range = (bound, endpoint) => bound.direction === "undefined" ? "Not measurable · undefined"
+      : `[${endpoint(bound.lower)}, ${endpoint(bound.upper)}] · ${bound.direction}`;
+    const summary = base(
+      rates ? "LureBench conditional reference rates" : "LureBench reference-label sensitivity",
+      rates ? "Could disputed labels change the error-rate comparison?" : "Does the comparison depend on disputed labels?",
+      "Candidate minus baseline on the same finite cases and trials. Internal arithmetic is checked; source evidence and reviewer judgments are not authenticated.",
+      meta,
+    );
+    summary.status = "Reported / unverified";
+    summary.labelInspection = inspection;
+    summary.referenceInspection = referenceInspection;
+    const total = analysis.total_observations_per_system;
+    summary.metrics = [
+      {label: "Cases retained", value: String(analysis.records), note: "Including disputed, uncertain and unreviewed cases"},
+      {label: "Scheduled trials per case", value: String(analysis.trials_per_record), note: `${total} slots per system`},
+      ...["baseline", "candidate"].map(system => {
+        const counts = analysis.outcomes[system];
+        return {label: `${system === "baseline" ? "Baseline" : "Candidate"} no-decisions`,
+          value: `${counts.abstained + counts.error + counts.pending}/${total}`,
+          note: `${counts.abstained} abstained · ${counts.error} errors · ${counts.pending} pending`};
+      }),
+    ];
+    summary.labelCounts = ["correct", "wrong"].map(metric => ({
+      label: `${metric === "correct" ? "Correct" : "Wrong"} responses`,
+      original: signed(referenceInspection.original[metric]),
+      observed: range(referenceInspection.observed[metric], signed),
+      completion: range(referenceInspection.completion[metric], signed),
+    }));
+    const names = {
+      false_positive_response: "False-positive responses (benign class)",
+      false_negative_response: "False-negative responses (fraud class)",
+      benign_no_decision: "No decisions (benign class)",
+      fraud_no_decision: "No decisions (fraud class)",
+    };
+    const presence = {
+      always_present: "Always present",
+      sometimes_absent: "Sometimes absent — conditional on presence",
+      always_absent: "Always absent — undefined",
+    };
+    summary.labelRates = rates ? Object.entries(names).map(([key, label]) => {
+      const metric = inspection.analysis.metrics[key];
+      const classes = metric.class_records;
+      return {label, presence: presence[metric.class_presence],
+        classRecords: `${classes.required} required / ${classes.optional} optional / ${classes.excluded} excluded`,
+        original: fraction(metric.original), observed: range(metric.observed, fraction),
+        completion: range(metric.completion, fraction)};
+    }) : [];
+    summary.labelCoverage = [
+      ["agreed_benign", "Agreed benign"], ["agreed_fraud", "Agreed fraud"],
+      ["disagreed", "Binary disagreement"], ["uncertain", "Uncertain"],
+      ["unreviewed", "Unreviewed"],
+    ].map(([key, label]) => ({label, count: String(referenceInspection.review_coverage[key])}));
+    summary.labelPairs = Object.entries(referenceInspection.review_coverage.pairs)
+      .map(([label, number]) => ({label, count: String(number)}));
+    summary.bindings = Object.entries(reference.sources).map(([key, hash]) => binding(
+      `Declared ${key.replace(/_sha256$/, "").replaceAll("_", " ")} bytes`, hash,
+    ));
+    summary.privacy = [
+      "No report or source message is uploaded or stored by this view. Raw reports contain case identifiers; counts and hashes can still identify people or groups.",
+      "Only aggregate results are displayed. This is not anonymization, redaction or permission to share the original report.",
+    ];
+    summary.warnings = [
+      `Use lurebench verify-label-${rates ? "rates" : "sensitivity"} with the original dataset, both plans, both outcome files and review evidence. Arithmetic checks do not rehash those sources or authenticate execution, labels or reviewers.`,
+      "One allowed reference per case is shared across both systems and all its trials. Agreement is a working assumption, not truth; stored-label results can fall outside the allowed-reference bounds.",
+      "These are finite, separate marginal extrema, not confidence intervals, jointly attainable claims, population estimates or deployment approval. Pending work remains unresolved, never an inferred successful response.",
+      "Rates use all scheduled slots, including abstentions, errors and pending work, not answered-only confusion-matrix denominators. Sometimes-absent class bounds apply only when that class exists; always-absent classes are undefined, not zero risk.",
+    ];
+    return summary;
+  }
+
   function summarizeArtifact(value) {
     const meta = unwrap(value);
     const statement = meta.statement;
     let summary;
-    if (statement.schema === "lurebench-trial-report-v1") summary = trialReportSummary(statement, meta);
+    if (["lurebench-label-sensitivity-v1", "lurebench-label-rates-v1"].includes(statement.schema)) summary = labelEvidenceSummary(statement, meta);
+    else if (statement.schema === "lurebench-trial-report-v1") summary = trialReportSummary(statement, meta);
     else if (statement.schema === "lurebench-trial-slice-report-v1") summary = trialSliceSummary(statement, meta);
     else if (statement.schema === "lurebench-trial-slice-comparison-v1") summary = trialSliceComparisonSummary(statement, meta);
     else if (statement.schema === "lurebench-prediction-import-v1") summary = predictionImportSummary(statement, meta);

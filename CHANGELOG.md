@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add private browser inspection of reference-label count and conditional-rate
+  reports, with independent arithmetic reconstruction, exact fractions, explicit
+  class absence, complete reviewer-pair coverage and neutral unverified status.
+  Preserve bounded intake and source-replay requirements; no hosted publication,
+  model execution, adjudication or deployment decision is implied.
+
 - Record the companion Accelerate upstream position and retain advisory-range
   versus remediation regression checks. No dependency, loading gate, advisory
   state or deployment is changed by this review.

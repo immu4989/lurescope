@@ -80,7 +80,7 @@ jobs:
       - name: Test browser engine
         if: matrix.python-version == '3.12'
         run: >-
-          node --test tests/browser_engine.test.cjs tests/evidence_explorer.test.cjs
+          node --test tests/browser_engine.test.cjs tests/evidence_explorer.test.cjs tests/label_evidence.test.cjs
           tests/capacity_planner.test.cjs tests/capacity_ui.test.cjs tests/workbench_ui.test.cjs
       - name: Verify browser weights against pinned data-only source
         if: matrix.python-version == '3.12'

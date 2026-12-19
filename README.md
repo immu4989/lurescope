@@ -93,8 +93,8 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 | Score an approved request without receiving the assessor's labels | [Offline repeated-trial handoff evaluator](docs/EXTERNAL_PREDICTIONS.md#score-a-label-withheld-trial-request-offline-unreleased) **(unreleased)** |
 | Evaluate an inbox before enabling enforcement | [Shadow Inbox](#shadow-inbox-measure-before-enforcement) |
 | Check missing, uncertain and conflicting human reviews | [Two-reviewer comparison and private adjudication queue](docs/LABEL_REVIEW.md) **(unreleased)** |
-| Check whether disputed labels could reverse a claimed detector improvement | [Independent reference-sensitivity report inspection](docs/EXTERNAL_PREDICTIONS.md#inspect-reference-label-sensitivity-unreleased) **(unreleased, CLI only)** |
-| Inspect error-rate changes without treating uncertain class sizes as fixed | [Conditional rate inspection and undefined-class limits](docs/EXTERNAL_PREDICTIONS.md#inspect-conditional-reference-rates-unreleased) **(unreleased, CLI only)** |
+| Check whether disputed labels could reverse a claimed detector improvement | [Private browser review and independent CLI inspection](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
+| Inspect error-rate changes without treating uncertain class sizes as fixed | [Exact fractions, missing classes and full review coverage](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
 | Run a reproducible, synthetic operational pilot | [One-command pilot and its limits](docs/OPERATIONAL_PILOT.md) |
 | Plan an agency or independent organizational evaluation | [Evaluation path, evidence gates, and remaining gaps](docs/AGENCY_EVALUATION.md) |
 | Review declared software dependencies and their relationships | [Checked lockfile SBOM projection and limits](docs/LOCK_SBOM.md) **(unreleased)** |

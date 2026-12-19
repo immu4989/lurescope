@@ -25,6 +25,8 @@ include tests/fixtures/prediction-import.json
 include tests/fixtures/trial-report.json
 include tests/fixtures/trial-slice-report.json
 include tests/fixtures/trial-slice-comparison.json
+include tests/fixtures/label-sensitivity.json
+include tests/fixtures/label-rates.json
 include tests/fixtures/authentication-results.json
 include tests/producer-contract.json
 include tests/PRODUCER_CONTRACT.md

@@ -123,6 +123,111 @@ row/column headers following [W3C's table guidance](https://www.w3.org/WAI/tutor
 Keyboard-focusable scroll regions retain wide tables on narrow screens; this is
 not a full accessibility-conformance or assistive-technology audit.
 
+## Reference-label counts and conditional rates
+
+**Unreleased, private source-branch view.** In **Evidence JSON**, open
+`lurebench-label-sensitivity-v1` for **LureBench reference-label sensitivity** or
+`lurebench-label-rates-v1` for **LureBench conditional reference rates**. Both
+independently recompute case arithmetic, totals, reference counts and review
+coverage; the rates view also recomputes every exact conditional-rate endpoint.
+Status remains **Reported / unverified**, with neutral styling. Internal
+consistency is not source verification or authenticated reviewer/model truth;
+even a present signature is unauthenticated and never earns a verified badge.
+
+Read the tables as follows:
+
+- Every difference is **candidate minus baseline**, not a winner or risk score.
+  Count rows retain correct and wrong responses, with explicit `+` for positive
+  differences. `Original` uses stored labels, which may lie outside the allowed
+  reference set; `Observed` varies allowed references with recorded outcomes
+  fixed; `Completion` additionally varies pending outcomes. One reference per
+  case is shared across both systems and every trial. Reviewer agreement is a
+  working assumption, not adjudication or permission to relabel the dataset.
+- The four rate rows cover false-positive responses, false-negative responses,
+  benign no-decision and fraud no-decision. Denominators contain **all scheduled
+  slots in the same nonempty reference class**, including abstentions, errors
+  and pending slots, not only answered slots. Observed no-decision counts include
+  all three nonresponse states; none is a successful negative response.
+- Endpoints are exact, unreduced `numerator/denominator` values, not rounded
+  decimals. The rates demo's observed false-positive range is `-3/4` to `1/4`
+  (`unresolved`): changing class membership changes both numerator and
+  denominator. Ranges retain their direction and separate reference uncertainty
+  from pending completion. Different metrics and endpoints are marginal extrema,
+  not necessarily jointly attainable and not confidence intervals.
+- Class records are labelled `required`, `optional` and `excluded`: under the
+  allowed references, they must, may or cannot belong to that class. Presence is
+  **Always present**, **Sometimes absent — conditional on presence**, or
+  **Always absent — undefined**. Sometimes-absent bounds apply only when that
+  class exists; absent/null endpoints say **Not measurable**, never zero risk.
+  Stored-label rates can also be undefined or outside allowed-reference bounds.
+- All cases remain included, including disputed, uncertain and unreviewed cases.
+  Five coverage categories and all sixteen ordered reviewer-pair counts retain
+  gaps and disagreements. Tables have captions, row/column headers and
+  keyboard-focusable horizontal scrolling on narrow screens; this is not an
+  accessibility-conformance certification.
+
+From the reviewed paired **LureBench checkout**, generate the fixed synthetic
+demos in new private directories, then replay each report against its original
+six files: dataset, both plans, both observed-outcome files and review evidence.
+These commands make no model calls; the examples are not model measurements.
+
+```sh
+python scripts/run_label_sensitivity_demo.py --out ./private-label-demo
+lurebench verify-label-sensitivity \
+  --dataset private-label-demo/messages.jsonl \
+  --baseline-plan private-label-demo/baseline/plan.json \
+  --baseline-outcomes private-label-demo/baseline-observed.json \
+  --candidate-plan private-label-demo/candidate/plan.json \
+  --candidate-outcomes private-label-demo/candidate-observed.json \
+  --evidence private-label-demo/evidence.json \
+  --report private-label-demo/label-sensitivity.json
+
+python scripts/run_label_rates_demo.py --out ./private-label-rates-demo
+lurebench verify-label-rates \
+  --dataset private-label-rates-demo/messages.jsonl \
+  --baseline-plan private-label-rates-demo/baseline/plan.json \
+  --baseline-outcomes private-label-rates-demo/baseline-observed.json \
+  --candidate-plan private-label-rates-demo/candidate/plan.json \
+  --candidate-outcomes private-label-rates-demo/candidate-observed.json \
+  --evidence private-label-rates-demo/evidence.json \
+  --report private-label-rates-demo/label-rates.json
+```
+
+Open `private-label-demo/label-sensitivity.json` or
+`private-label-rates-demo/label-rates.json` in this local LureScope view, not
+`demo.json`, `replay.json` or the untouched pending/unreviewed templates.
+Keep all six original sources in trusted, quiescent private storage. Replay
+reproduces source bindings and report fields; the browser does not rehash those
+sources. Neither replay nor inspection authenticates execution or labels.
+
+The strict browser intake remains **8 MiB, depth 64 and 125,000 JSON values**
+(including containers), also inside supported envelopes. The value budget can
+reject an otherwise valid report below producer case/byte limits. These two
+formats require integer JSON tokens throughout: `1.0` and `1e0` are rejected,
+as are duplicate keys, unsafe/non-finite numbers, unpaired surrogates and invalid
+UTF-8. Do not trim cases or rewrite the report to fit. Use private CLI inspection
+for otherwise valid reports beyond the browser value budget, subject to the
+inspectors' own **8 MiB** limit and admission checks:
+
+```sh
+lurescope inspect-label-sensitivity private-label-demo/label-sensitivity.json
+lurescope inspect-label-rates private-label-rates-demo/label-rates.json
+```
+
+For reports over 8 MiB, use the six-source LureBench replay commands above,
+subject to their **16 MiB** report cap and separate source limits. Successful
+inspection/replay is not a performance pass, confidence statement, population
+inference or deployment approval. This source-branch view implies no CI result,
+hosted availability or change to the nine-probe compatibility gate.
+
+Raw reports contain case identifiers, stored/allowed labels, per-case outcome
+counts and hashes; the rates report embeds the complete reference-count report.
+Hiding raw cases/IDs/text from summaries does not anonymize those files or their
+small-count aggregates. The view does not upload reports, retain them in browser
+storage, rerun models, publish them or export authenticated evidence. Keep raw
+reports and sources private; do not treat an arithmetic match or screenshot as
+permission to share them.
+
 ## Other evidence views
 
 Unreleased [LureProof risk views](LUREPROOF.md) now also label risk as

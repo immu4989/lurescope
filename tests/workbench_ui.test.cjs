@@ -156,6 +156,115 @@ test('group comparison renders every category safely and clears all tables on re
   assert.equal(ui.requests.length, 0);
 });
 
+const labelSections = ['artifactLabels', 'artifactLabelCounts', 'artifactLabelRates',
+  'artifactLabelCoverage', 'artifactLabelPairs'];
+const labelRows = ['artifactLabelCountRows', 'artifactLabelRateRows',
+  'artifactLabelCoverageRows', 'artifactLabelPairRows'];
+const labelPayload = name => fs.readFileSync(path.join(__dirname, `fixtures/${name}.json`));
+const localFile = payload => ({size: payload.length, arrayBuffer: async () => payload});
+
+test('real reference counts retain all review pairs privately without displaying case IDs', async () => {
+  const ui = mount(require('../lurescope/static/evidence-explorer.js'));
+  const report = JSON.parse(labelPayload('label-sensitivity'));
+  report.analysis.cases[0].id = '<img src=x onerror=alert(1)>private-case-identifier';
+  ui.context.file = localFile(Buffer.from(JSON.stringify(report)));
+  await ui.run('exploreEvidence(file)');
+  assert.equal(ui.nodes.get('evidenceErr').textContent, '');
+  assert.equal(ui.nodes.get('artifactLabels').hidden, false);
+  assert.equal(ui.nodes.get('artifactLabelRates').hidden, true);
+  for (const [name, n] of [['artifactLabelCountRows', 2], ['artifactLabelCoverageRows', 5],
+    ['artifactLabelPairRows', 16]]) {
+    assert.equal((ui.nodes.get(name).innerHTML.match(/<tr>/g) || []).length, n);
+  }
+  assert.match(ui.nodes.get('artifactLabelPairRows').innerHTML, /unreviewed\/unreviewed/);
+  assert.match(ui.nodes.get('artifactLabelCoverageRows').innerHTML, /Unreviewed/);
+  assert.equal(ui.nodes.get('artifactState').textContent, 'Reported / unverified');
+  assert.match(ui.nodes.get('artifactState').className, /neutral/);
+  assert.match(ui.nodes.get('artifactSignature').textContent, /verify-label-sensitivity/);
+  for (const node of ui.nodes.values()) {
+    assert.doesNotMatch(String(node.innerHTML) + String(node.textContent), /private-case-identifier|<img/);
+  }
+  assert.equal(ui.requests.length, 0);
+  assert.deepEqual(ui.downloads, []);
+});
+
+test('real conditional rates retain exact fractions, all warnings and independent count review', async () => {
+  const ui = mount(require('../lurescope/static/evidence-explorer.js'));
+  ui.context.file = localFile(labelPayload('label-rates'));
+  await ui.run('exploreEvidence(file)');
+  assert.equal(ui.nodes.get('evidenceErr').textContent, '');
+  assert.equal(ui.nodes.get('artifactLabelRates').hidden, false);
+  assert.equal((ui.nodes.get('artifactLabelRateRows').innerHTML.match(/<tr>/g) || []).length, 4);
+  assert.equal((ui.nodes.get('artifactLabelCountRows').innerHTML.match(/<tr>/g) || []).length, 2);
+  assert.match(ui.nodes.get('artifactLabelRateRows').innerHTML, /-3\/4/);
+  assert.match(ui.nodes.get('artifactLabelRateRows').innerHTML, /\+1\/4/);
+  assert.match(ui.nodes.get('artifactLabelRateRows').innerHTML, /required.*optional.*excluded/);
+  assert.match(ui.nodes.get('artifactWarnings').innerHTML, /always-absent classes are undefined/);
+  assert.match(ui.nodes.get('artifactWarnings').innerHTML, /stored-label results can fall outside/);
+  assert.match(ui.nodes.get('artifactSignature').textContent, /verify-label-rates/);
+  assert.equal(ui.requests.length, 0);
+});
+
+test('all new label cells escape presentation strings without creating HTML', async () => {
+  const explorer = require('../lurescope/static/evidence-explorer.js');
+  const summary = explorer.parseArtifact(labelPayload('label-rates').toString());
+  for (const key of ['labelCounts', 'labelRates', 'labelCoverage', 'labelPairs']) {
+    for (const row of summary[key]) for (const field of Object.keys(row)) {
+      row[field] = '<svg onload=alert(1)>"&';
+    }
+  }
+  const ui = mount({parseArtifact: () => summary});
+  ui.context.file = localFile(Buffer.from('{}'));
+  await ui.run('exploreEvidence(file)');
+  for (const name of labelRows) {
+    assert.match(ui.nodes.get(name).innerHTML, /&lt;svg/);
+    assert.doesNotMatch(ui.nodes.get(name).innerHTML, /<svg/);
+  }
+  assert.equal(ui.requests.length, 0);
+});
+
+for (const replacement of ['clear', 'malformed', 'unsupported', 'utf8', 'oversized', 'other']) {
+  test(`reference evidence tables clear completely after ${replacement} input`, async () => {
+    const ui = mount(require('../lurescope/static/evidence-explorer.js'));
+    ui.context.file = localFile(labelPayload('label-rates'));
+    await ui.run('exploreEvidence(file)');
+    assert.equal(ui.nodes.get('artifactLabels').hidden, false);
+    const replacements = {
+      clear: null, malformed: localFile(Buffer.from('{')),
+      unsupported: localFile(Buffer.from('{"schema":"unknown"}')),
+      utf8: localFile(Buffer.from([255])),
+      oversized: {size: 8 * 1024 * 1024 + 1, arrayBuffer: () => assert.fail('oversized file read')},
+      other: localFile(labelPayload('trial-report')),
+    };
+    ui.context.replacement = replacements[replacement];
+    await ui.run('exploreEvidence(replacement)');
+    for (const name of labelSections) assert.equal(ui.nodes.get(name).hidden, true, name);
+    for (const name of labelRows) assert.equal(ui.nodes.get(name).innerHTML, '', name);
+    assert.equal(ui.nodes.get('evidenceResult').style.display, replacement === 'other' ? 'block' : 'none');
+    assert.equal(ui.requests.length, 0);
+  });
+}
+
+for (const failure of [false, true]) {
+  test(`superseded reference-rate upload cannot replace current counts (${failure ? 'failure' : 'success'})`, async () => {
+    const ui = mount(require('../lurescope/static/evidence-explorer.js')), delayed = deferred();
+    const rates = labelPayload('label-rates');
+    ui.context.old = {size: rates.length, arrayBuffer: () => delayed.promise};
+    const pending = ui.run('exploreEvidence(old)');
+    ui.context.latest = localFile(labelPayload('label-sensitivity'));
+    await ui.run('exploreEvidence(latest)');
+    if (failure) delayed.reject(new Error('private stale failure'));
+    else delayed.resolve(rates);
+    await pending;
+    assert.equal(ui.nodes.get('evidenceErr').textContent, '');
+    assert.equal(ui.nodes.get('artifactLabels').hidden, false);
+    assert.equal(ui.nodes.get('artifactLabelRates').hidden, true);
+    assert.equal(ui.nodes.get('artifactLabelRateRows').innerHTML, '');
+    assert.match(ui.nodes.get('artifactSignature').textContent, /verify-label-sensitivity/);
+    assert.equal(ui.requests.length, 0);
+  });
+}
+
 test('editing message invalidates in-flight scoring and hides old results', async () => {
   const ui = mount();
   const pending = ui.run('analyze()');
