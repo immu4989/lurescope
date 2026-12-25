@@ -4209,6 +4209,10 @@ def _inspect_label_rates(argv: Sequence[str]) -> int:
 
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "check-review-transfer":
+        from .review_transfer import main as transfer_main
+
+        return transfer_main(args[1:])
     if args and args[0] == "inspect-label-rates":
         return _inspect_label_rates(args[1:])
     if args and args[0] == "inspect-label-sensitivity":

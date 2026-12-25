@@ -95,6 +95,8 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 | Check missing, uncertain and conflicting human reviews | [Two-reviewer comparison and private adjudication queue](docs/LABEL_REVIEW.md) **(unreleased)** |
 | Check whether disputed labels could reverse a claimed detector improvement | [Private browser review and independent CLI inspection](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
 | Inspect error-rate changes without treating uncertain class sizes as fixed | [Exact fractions, missing classes and full review coverage](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
+| Check a private study delivery against a separately retained manifest digest | [Offline transfer check and reviewer steps](docs/REVIEW_TRANSFER.md) **(unreleased)** |
+| Check whether the installed producer actually supports the evaluation workflow | [13 offline compatibility checks](docs/PRODUCER_COMPATIBILITY.md) **(unreleased)** |
 | Run a reproducible, synthetic operational pilot | [One-command pilot and its limits](docs/OPERATIONAL_PILOT.md) |
 | Plan an agency or independent organizational evaluation | [Evaluation path, evidence gates, and remaining gaps](docs/AGENCY_EVALUATION.md) |
 | Review declared software dependencies and their relationships | [Checked lockfile SBOM projection and limits](docs/LOCK_SBOM.md) **(unreleased)** |

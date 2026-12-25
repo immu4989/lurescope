@@ -32,6 +32,7 @@ def _check_label_sensitivity():
     """Exercise both installed CLIs using synthetic inputs, never real inference."""
     from lurebench.label_evidence import prepare_label_evidence
     from lurebench.label_rates import write_label_rates
+    from lurebench.label_review import export_label_review
     from lurebench.label_sensitivity import write_label_sensitivity
     from lurebench.schema import Lure, save_jsonl
     from lurebench.trials import prepare_trials
@@ -87,6 +88,23 @@ def _check_label_sensitivity():
                 or false_alarm["class_presence"] != "sometimes_absent"
                 or false_alarm["observed"]["lower"] != {"numerator": 2, "denominator": 2}):
             raise ValueError("installed rate inspector lost conditional class or neutral trust")
+        bundle = work / "private-handoff"
+        receipt = export_label_review(*sources, evidence, rate_path, bundle, kind="rates",
+                                      include_private_source=True)
+        args = ["check-review-transfer", "--bundle", str(bundle), "--kind", "rates",
+                "--expected-manifest-sha256", receipt["manifest_sha256"]]
+        captured = io.StringIO()
+        with contextlib.redirect_stdout(captured):
+            status = scope_cli(args)
+        received = json.loads(captured.getvalue())
+        if (status != 0 or received["status"] != "bytes_match"
+                or received["source_replayed"] is not False
+                or received["origin_authenticated"] is not False):
+            raise ValueError("installed transfer check lost its independent byte-only boundary")
+        (bundle / "report.json").write_bytes(rate_path.read_bytes() + b" ")
+        with contextlib.redirect_stdout(io.StringIO()):
+            if scope_cli(args) != 1:
+                raise ValueError("installed transfer check missed changed report bytes")
         rates["analysis"]["metrics"]["false_positive_response"]["class_presence"] = "always_present"
         rate_path.write_text(json.dumps(rates))
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -116,8 +134,12 @@ def main(argv=None):
     compatibility = importlib.import_module("lurescope.compatibility")
     with patch.object(service, "_detector", side_effect=AssertionError("probe loaded a model")):
         report = compatibility.check_compatibility()
-        if (report["profile"] != "lurescope-producer-capabilities-v3"
-                or len(report["checks"]) != 9 or not report["compatible"]):
+        if (report["profile"] != "lurescope-producer-capabilities-v4"
+                or len(report["checks"]) != 13 or report["compatible"] is not True
+                or [row["capability"] for row in report["checks"][9:]] != [
+                    "reference-label-sensitivity", "conditional-reference-rates",
+                    "private-label-review", "private-trial-review",
+                ] or any(row["status"] != "supported" for row in report["checks"])):
             raise ValueError("installed producer lacks required evaluation capabilities")
         _check_label_sensitivity()
     with tempfile.TemporaryDirectory(prefix="lurescope-policy-check-") as directory:

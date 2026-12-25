@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Check a private review delivery against a separately retained manifest digest,
+  independently of the producer. Support counts, conditional rates and group
+  comparisons. A byte match is not authentication or source replay.
+- Require all 13 offline producer capabilities in profile v4. Add reference-label
+  and rate probes plus relocated replay of both private bundle formats. The
+  current public dependency still fails the release gate.
+
 - Add private browser inspection of reference-label count and conditional-rate
   reports, with independent arithmetic reconstruction, exact fractions, explicit
   class absence, complete reviewer-pair coverage and neutral unverified status.

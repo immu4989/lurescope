@@ -16,8 +16,10 @@ from dataclasses import asdict
 
 from .compatibility_evaluation import trial_accounting, trial_comparison, trial_handoff
 from .compatibility_groups import trial_group_comparison, trial_groups
+from .compatibility_labels import conditional_reference_rates, reference_label_sensitivity
+from .compatibility_reviews import private_label_review, private_trial_review
 
-PROFILE = "lurescope-producer-capabilities-v3"
+PROFILE = "lurescope-producer-capabilities-v4"
 
 
 class _MissingCapability(Exception):
@@ -138,6 +140,10 @@ _PROBES = (
     ("operational-trial-groups", "lurebench.trial_slices", trial_groups),
     ("operational-trial-group-comparison", "lurebench.trial_slice_comparison",
      trial_group_comparison),
+    ("reference-label-sensitivity", "lurebench.label_sensitivity", reference_label_sensitivity),
+    ("conditional-reference-rates", "lurebench.label_rates", conditional_reference_rates),
+    ("private-label-review", "lurebench.label_review", private_label_review),
+    ("private-trial-review", "lurebench.trial_review", private_trial_review),
 )
 
 

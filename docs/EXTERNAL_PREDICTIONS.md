@@ -1,7 +1,8 @@
 # Inspect results from your own detector
 
-**Unreleased source-branch workflow; not in PyPI 0.11.0 or necessarily the hosted
-lab.** LureBench now accepts strict, offline external prediction exports.
+**Unreleased; use matching reviewed source checkouts.** The public LureBench
+0.11.0 lock still fails the [13-check v4 gate](PRODUCER_COMPATIBILITY.md).
+Do not assume hosted support. LureBench accepts offline external prediction exports.
 LureScope displays their import receipts and existing comparison reports locally.
 Neither tool needs the detector's credentials or performs new inference.
 
@@ -26,8 +27,7 @@ fairness or deployment safety. The unreleased LureScope browser now displays
 [single-study group reports](EVIDENCE_EXPLORER.md#operational-group-report-claims),
 including coverage gaps, with neutral reported/unverified status. It checks
 aggregate accounting, not source membership or hashes; use the producer CLI for
-exact replay. The [v3 compatibility profile](PRODUCER_COMPATIBILITY.md) includes a
-finite producer group-accounting probe, separate from browser validation.
+exact replay.
 
 For two runs, the producer's `compare-trial-slices` and
 `verify-trial-slice-comparison` additionally require the same dataset, task,
@@ -37,23 +37,48 @@ the pooled score improves. Use both original plans, both outcome files and both
 slice declarations; changed cohorts are rejected, not silently intersected.
 This comparison is also private and descriptive. The unreleased browser now
 [displays group comparisons](EVIDENCE_EXPLORER.md#cross-run-operational-group-comparison-claims)
-without authenticating their sources or selecting a winner. The v3 profile adds
-a finite producer comparison probe; it does not certify arbitrary reports or
-establish public-release support. See the producer guide for
-exact commands and the distinction between accounting completion and performance
-acceptance.
+without authenticating their sources or selecting a winner.
+
+## Private review bundles
+
+Both Bench bundles retain **unsanitized messages, labels, identifiers and
+metadata**. Only approved reviewers may receive them. Neither is a label-withheld
+supplier handoff or browser upload. Keep the directories and CLI output private.
+Both exports require `--include-private-source` even for synthetic data, an exact
+retained report and a new output directory under a trusted existing parent.
+
+- **Reference labels (eight files):** `export-label-review` retains the dataset,
+  two plans, two outcome files, reviewer evidence, `report.json` and `manifest.json`.
+  Specify `--kind sensitivity` for counts or `--kind rates` for conditional rates
+  on both export and verification. See Bench's `docs/LABEL_REVIEW_BUNDLE.md`.
+- **Operational groups (nine files):** `export-trial-review` retains both slice
+  declarations instead of reviewer evidence. Neither Bench group command takes
+  `--kind`. See the paired producer's `docs/TRIAL_REVIEW_BUNDLE.md`.
+
+From the matching LureBench checkout and environment, try offline source replay:
+
+```sh
+python scripts/run_label_review_demo.py --out private-labels
+lurebench verify-label-review --kind sensitivity --bundle private-labels/sensitivity
+lurebench verify-label-review --kind rates --bundle private-labels/rates
+python scripts/run_trial_review_demo.py --out private-groups
+lurebench verify-trial-review --bundle private-groups/review
+```
+
+For a delivery, preserve private permissions and run `lurescope check-review-transfer`
+with `--bundle`, the expected `--kind` (`sensitivity`, `rates` or `groups`) and
+`--expected-manifest-sha256` set to the export's separately protected
+`manifest_sha256`, never a digest from the delivery. This checks bytes only
+(see the [transfer checklist](REVIEW_TRANSFER.md)).
+Stop on any failure. On success, run the matching Bench verifier on that directory
+and compare its manifest digest with the protected expectation again.
+
+Bench verification exits **0** for exact replay, **1** for a report or manifest
+mismatch and **2** for invalid inputs, unsafe layout or access/size failures.
+Replay does not authenticate execution or waive incomplete-review stop conditions.
+Open only `report.json` in the local viewer; it remains reported/unverified.
 
 ## Try it with synthetic data
-
-For an approved independent reviewer who is allowed to see the full labeled source,
-the paired producer now offers a source-only
-[private review bundle](https://github.com/immu4989/lurebench/blob/feat/lurepermit-lurerange/docs/TRIAL_REVIEW_BUNDLE.md).
-It packages the seven group-comparison inputs and exact report for one-command
-offline replay after relocation. This is not the label-withheld supplier handoff:
-it contains raw messages, labels and metadata and must remain private. LureScope
-displays only its `report.json` as reported/unverified; it does not verify the
-bundle or inherit trust from a supplied CLI result. The nine-probe consumer profile
-does not add a bundle-protocol requirement.
 
 In a reviewed LureBench checkout and development virtual environment
 (installation may fetch build tooling; the tutorial itself is offline):
@@ -404,9 +429,8 @@ this consumer; do not silently remove cases. The matching source branch also
 offers a [private browser review](EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates)
 of the same arithmetic, with an additional 125,000-value intake budget. It
 displays aggregate counts and every reviewer-state pair without copying case
-identifiers to the summary. Neither interface authenticates reviewers or adds
-this format to the nine-file review bundle or nine-probe compatibility gate.
-It is not in public PyPI 0.11.0 or necessarily the hosted lab.
+identifiers to the summary. Neither interface authenticates reviewers. For
+relocatable source replay, use a [private review bundle](#private-review-bundles).
 
 ## Inspect conditional reference rates (unreleased)
 
@@ -443,8 +467,8 @@ read-only source replay. Both the nested report and console output remain privat
 The source branch's [private browser review](EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates)
 also shows these exact fractions and undefined-class limits. Its 125,000-value
 JSON budget is additional to the 8 MiB cap; keep larger reports in the CLI
-workflow rather than removing cases. No staffing/cost projection, new model
-calls, deployment approval or change to the nine-probe gate is included.
+workflow rather than removing cases. This does not project staffing or costs,
+run models or approve deployment.
 
 ### Existing browser boundary (unchanged)
 

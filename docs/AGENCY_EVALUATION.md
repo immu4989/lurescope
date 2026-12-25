@@ -64,6 +64,11 @@ check whether the reported direction depends on those assumptions. This is a
 diagnostic before adjudication, not permission to waive incomplete-label stop
 conditions. No sampling uncertainty, real loss estimate or deployment decision
 is inferred from the finite envelopes.
+When a second team is approved to see the full labeled source, retain the export
+manifest digest in a separate protected record. The receiving team can
+[check the delivery independently](REVIEW_TRANSFER.md), replay the matching
+study, then compare the replay digest to the protected record. Never use the
+raw review bundle as a label-blind supplier handoff.
 Hashes are not authentication, anonymization, or trusted timestamps. OSCAL exports
 are limited observations, not control-satisfaction or authorization decisions.
 

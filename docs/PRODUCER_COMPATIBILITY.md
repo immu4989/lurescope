@@ -1,10 +1,8 @@
 # Check the producer actually installed
 
-Unreleased local capability profile v3. A passing source test suite
-does not mean the public dependency selected by `uv.lock` contains the same code.
-The current source branches add behavior that the locked public LureBench 0.11.0
-does not contain. Both still declare 0.11.0; version labels alone cannot resolve it.
-**This source branch is not ready to publish with the current dependency lock.**
+**The current public LureBench 0.11.0 lock fails the unreleased v4 gate.**
+The paired source checkout also declares 0.11.0, so a version check or a passing
+paired-source test cannot establish release readiness.
 
 ## Offline diagnostic
 
@@ -12,25 +10,35 @@ does not contain. Both still declare 0.11.0; version labels alone cannot resolve
 lurescope check-compatibility
 ```
 
-This prints JSON and exits **0** only if all nine finite synthetic probes pass,
-otherwise **1**. Invalid CLI arguments exit **2**. Each capability is `supported`,
-`missing`, or `failed`; failures never echo exception messages, file paths, or
-environment values. The check does not install, repair, or upgrade anything.
+The JSON profile `lurescope-producer-capabilities-v4` requires all **13** finite
+synthetic checks to be `supported` (exit **0**). Any `missing` or `failed` check
+means `compatible: false` (exit **1**), even if all nine v3 checks pass.
+Invalid arguments exit **2**. The diagnostic does not install, repair or upgrade
+anything. Failures omit exception messages, paths and environment values.
 
 | Capability | Probe |
 |---|---|
-| Exact binomial tails | Analytic two-trial roots at tiny/subnormal confidences, zero-event bound, direct survival probability |
-| Calibration preflights | Valid configuration/population/record metadata; reject missing target, repeated IDs/negative-class lineage, development-regression roles and non-approved review declarations |
-| Bound-policy round trip | Produce synthetic v3 evidence and load it with the actual consumer |
-| Strict moderation results | Complete 13-category zero/nonzero scores; reject missing, nonfinite, boolean, null and out-of-range scores |
-| Repeated-trial accounting | Preserve pending/error/abstained slots, answered-only denominators and duplicate-text records; reject missing/duplicate coordinates and altered retained reports |
-| Repeated-trial comparison v2 | Preserve default v1, opposite per-case changes despite unchanged aggregate accuracy, pending count bounds and exact replay |
-| Private trial handoff | Withhold private fixture fields, reject extra labels/duplicate slots, rejoin reordered responses, and check source/receipt binding |
-| Operational trial groups | Preserve duplicate-text cases, missing/invalid/unlisted attributes, empty expected groups and pending bounds; reject injected language defaults and altered source/report bytes |
-| Operational group comparison | Retain opposite per-case changes despite unchanged group accuracy; distinguish removed wrong answers from correct answers; reject changed ordered partitions/thresholds and altered source/report bytes |
+| `exact-binomial-tails` | Analytic two-trial roots at tiny/subnormal confidences, zero-event bound, direct survival probability |
+| `calibration-preflights` | Valid configuration/population/record metadata; reject missing target, repeated IDs/negative-class lineage, development-regression roles and non-approved review declarations |
+| `bound-policy-roundtrip` | Produce synthetic v3 evidence and load it with the actual consumer |
+| `strict-moderation-results` | Complete 13-category zero/nonzero scores; reject missing, nonfinite, boolean, null and out-of-range scores |
+| `repeated-trial-accounting` | Preserve pending/error/abstained slots, answered-only denominators and duplicate-text records; reject missing/duplicate coordinates and altered retained reports |
+| `repeated-trial-comparison-v2` | Preserve default v1, opposite per-case changes despite unchanged aggregate accuracy, pending count bounds and exact replay |
+| `private-trial-handoff` | Withhold private fixture fields, reject extra labels/duplicate slots, rejoin reordered responses, and check source/receipt binding |
+| `operational-trial-groups` | Preserve duplicate-text cases, missing/invalid/unlisted attributes, empty expected groups and pending bounds; reject injected language defaults and altered source/report bytes |
+| `operational-trial-group-comparison` | Retain opposite per-case changes despite unchanged group accuracy; distinguish removed wrong answers from correct answers; reject changed ordered partitions/thresholds and altered source/report bytes |
+| `reference-label-sensitivity` | Reconcile reviewer pairs, allowed labels, observed and pending-completion count bounds; check exact replay against all six sources |
+| `conditional-reference-rates` | Check nested counts, exact error-response and no-decision fractions, and undefined rates when a class is absent |
+| `private-label-review` | Export and replay separate eight-file bundles for `sensitivity` and `rates` after relocation |
+| `private-trial-review` | Export and replay the distinct nine-file operational-group comparison after relocation, retaining incomplete work and coverage gaps |
+
+Both [private review workflows](EXTERNAL_PREDICTIONS.md#private-review-bundles)
+retain **unsanitized labeled sources**. The probes require explicit consent,
+check private POSIX modes and exact file bytes, and test read-only replay without
+the originals. A rehashed manifest cannot excuse a stale report.
 
 There are no detector constructors, provider calls, credential reads, network
-requests or retained report files. The v3 profile creates private temporary
+requests or retained report files. The v4 profile creates private temporary
 synthetic evidence directories and removes them after each probe, including on
 failure. Fixed scores are fixtures, not model measurements. It requires a writable
 temporary directory. Ordinary Python imports may create bytecode caches;
@@ -45,14 +53,11 @@ verification, testing and operator approval; this is an additional compatibility
 gate, not their replacement. Moderation remains a content-safety proxy, not a
 calibrated fraud classifier.
 
-The group probes use five synthetic records, two trials and hand-derived counts.
-They check read-only replay and each source binding, but do not exhaustively test
-all grouping selectors, populations, tasks, bounds or maximum-size reports. The
-browser has a separate validation/test suite; passing this command does not
-validate arbitrary uploaded evidence or imply browser/producer schema equivalence.
-The diagnostic profile identifier changes from v2 to v3; evidence schemas and
-CLI exit codes remain unchanged. Scripts reading the old profile must review this
-expanded requirement rather than treating seven passing checks as sufficient.
+The two operational group probes use five synthetic records and two trials.
+They check hand-derived counts, source bindings and read-only replay, not every
+selector, population, task, bound or report size. Browser validation is separate:
+passing this command does not validate arbitrary evidence or establish that the
+browser supports every producer schema.
 
 [NIST's MEASURE guidance](https://airc.nist.gov/airmf-resources/playbook/measure/)
 motivates context-specific evaluation and attention to subgroup failures. These
@@ -61,6 +66,13 @@ representativeness, fairness, agency approval or successful real-world evaluatio
 
 ## Avoid an adjacent checkout masking a release gap
 
+For local review only, from LureScope with a reviewed sibling LureBench checkout:
+
+```sh
+PYTHONPATH=../lurebench .venv/bin/python -m lurescope.compatibility
+```
+
+This deliberately tests the paired sources, **not** the locked dependency.
 CI and the low-privilege release build run:
 
 ```sh
@@ -75,8 +87,7 @@ depend on this gate succeeding. There is no `continue-on-error`, synthetic succe
 or auto-upgrade. The existing copied-artifact producer-contract check remains
 separate: it checks pinned bytes, not installed runtime capabilities.
 
-With today's lock this gate is **expected to fail**. Consumer unit tests now use
-independent wire-format fixtures where producer construction was unnecessary.
+Consumer unit tests use independent wire-format fixtures where possible.
 Paired producer integration tests retain their explicit skips when the newer API
 is absent; those skips are not evidence of support. Small-confidence policy
 validation also rejects the known unsafe older bound backend at runtime, rather

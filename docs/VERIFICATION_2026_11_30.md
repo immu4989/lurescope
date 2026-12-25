@@ -1370,6 +1370,26 @@ authentication, source replay, model-effectiveness study or external pilot. The
 CLI for larger reports. Existing release gaps and dependency findings remain
 separate. No public package release or production deployment was performed.
 
+## Private delivery checks and producer profile v4
+
+- Paired consumer suite with pinned pip-policy checks: **6,121 passed, 10 skipped,
+  16 warnings**. All **220 browser tests** passed. From the extracted consumer
+  source archive with the paired producer archive, **301 focused tests** passed
+  with one warning, covering compatibility, transfer checks and documentation.
+- Both hash-pinned builds and artifact gates passed. The installed consumer check
+  passed outside either checkout with model frameworks blocked. The paired source
+  trees supported all **13** v4 capabilities. The isolated environment with the
+  public LureBench 0.11.0 reported **13 missing** and exited 1 as expected.
+  The public dependency remains a release blocker despite identical version labels.
+- With both local wheels, the transfer CLI ran on Python 3.11 without site
+  packages or a LureBench import. All three synthetic deliveries matched their
+  independently retained export digests and passed subsequent producer replay
+  and digest rechecks. Incorrect pins, a mismatched report kind and a different
+  internally valid rates study were rejected.
+
+These checks demonstrate local byte agreement and finite compatibility probes.
+They do not establish authenticity, model effectiveness or production readiness.
+
 ## Remaining external work
 
 Independent external pilot validation and coordinated producer/consumer release
