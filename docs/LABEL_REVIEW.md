@@ -5,6 +5,10 @@ Inbox analyst logs against the same cohort, preserves missing/uncertain decision
 and produces a queue for human review. It does not decide which reviewer is right,
 authenticate reviewers, enforce blinding, or approve a deployment.
 
+If you received an individual LureBench assignment instead, follow the
+[private terminal review](REVIEW_ASSIGNMENT.md) guide. Its reply uses
+per-assignment tokens, not Shadow case IDs. The formats are not interchangeable.
+
 ## Why this matters
 
 [NIST's AI RMF measurement guidance](https://airc.nist.gov/airmf-resources/playbook/measure/)

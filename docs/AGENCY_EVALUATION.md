@@ -149,10 +149,14 @@ service/container validation or reviewed Windows ACLs. Remote runner success has
 to be observed, not inferred from the presence of a workflow file.
 
 The [dependency advisory workflow](DEPENDENCY_AUDIT.md) now retains locked inputs,
-raw advisory results and explicit incomplete states. The local all-extras audit
-still flags an unpatched optional Accelerate dependency in LureBench. Keep the
-pilot's dependency footprint narrow and reviewed; a clean advisory lookup for a
-different package/environment is not evidence that every optional path is safe.
+raw advisory results and explicit incomplete states. The local all-extras audits
+flag Pillow in LureScope and Accelerate in LureBench; neither advisory listed a
+patch at review time. Use a separate environment for optional PNG rendering.
+[Compare the pilot's retained installation](DEPENDENCY_AUDIT.md#compare-a-retained-installation-offline)
+with the intended profile, including packages left from previous experiments.
+Investigate unexpected packages, source references and version differences
+before proceeding. Also [test the installed producer](PRODUCER_COMPATIBILITY.md):
+matching names and versions do not prove the required capabilities are present.
 
 Stop an evaluation if evidence cannot be reproduced, source bindings differ,
 labels are incomplete, malformed inputs are rejected, control identity changes,

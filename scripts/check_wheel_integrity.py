@@ -80,7 +80,17 @@ def _entry_points(raw: bytes, project: dict) -> None:
         raise ValueError("wheel entry points differ from project")
 
 
+class WheelPinMismatch(ValueError):
+    """The archive is not the one authorized for this comparison."""
+
+
 def verify(wheel: Path, root: Path, package: str) -> dict:
+    report, _ = verified_members(wheel, root, package)
+    return report
+
+
+def verified_members(wheel: Path, root: Path, package: str, *, expected_sha256=None):
+    """Return member evidence from the very same bytes validated by the gate."""
     if package not in {"lurebench", "lurescope"}:
         raise ValueError("unsupported project")
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -94,12 +104,20 @@ def verify(wheel: Path, root: Path, package: str) -> dict:
     prefix = f"{package}-{version}"
     if wheel.name != prefix + "-py3-none-any.whl":
         raise ValueError("wheel filename does not match project/profile")
-    if not stat.S_ISREG(wheel.stat().st_mode):
+    if not stat.S_ISREG(wheel.lstat().st_mode):
         raise ValueError("wheel must be a regular file")
     with wheel.open("rb") as stream:
         raw = stream.read(MAX_ARCHIVE_BYTES + 1)
     if len(raw) > MAX_ARCHIVE_BYTES:
         raise ValueError("wheel exceeds archive byte limit")
+    digest_hex = hashlib.sha256(raw).hexdigest()
+    if expected_sha256 is not None:
+        if not isinstance(expected_sha256, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", expected_sha256
+        ):
+            raise ValueError("expected a lowercase wheel SHA-256")
+        if digest_hex != expected_sha256:
+            raise WheelPinMismatch("wheel does not match the supplied pin")
     info_root = prefix + ".dist-info/"
     record = info_root + "RECORD"
     expected_info = {
@@ -212,12 +230,12 @@ def verify(wheel: Path, root: Path, package: str) -> dict:
         "format": "lure-wheel-integrity-v1",
         "package": package,
         "version": version,
-        "wheel_sha256": hashlib.sha256(raw).hexdigest(),
+        "wheel_sha256": digest_hex,
         "members": len(digests),
         "expanded_bytes": total,
         "profile": "unsigned-py3-none-any-sha256",
         "authenticated": False,
-    }
+    }, {name: (sizes[name], value) for name, value in digests.items() if name != record}
 
 
 def main(argv=None) -> int:

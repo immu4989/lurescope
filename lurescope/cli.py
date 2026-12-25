@@ -4213,6 +4213,10 @@ def main(argv=None) -> int:
         from .review_transfer import main as transfer_main
 
         return transfer_main(args[1:])
+    if args and args[0] == "review-assignment":
+        from .review_assignment import main as review_main
+
+        return review_main(args[1:])
     if args and args[0] == "inspect-label-rates":
         return _inspect_label_rates(args[1:])
     if args and args[0] == "inspect-label-sensitivity":

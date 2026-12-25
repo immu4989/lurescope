@@ -1390,6 +1390,48 @@ separate. No public package release or production deployment was performed.
 These checks demonstrate local byte agreement and finite compatibility probes.
 They do not establish authenticity, model effectiveness or production readiness.
 
+## Dependency profiles and installed wheel comparison
+
+- The complete checkout tests at the end of the dependency and wheel work
+  passed: **6,348 passed, 12 skipped, 16 warnings**. Both explicit pip and real uv
+  profile checks were enabled. The paired consumer suite used the local producer.
+  Separately, all seven optional PNG tests passed, including the runs without
+  ImageMath. The public producer compatibility blocker remains.
+- From the extracted source distribution **337 focused tests passed on each
+  of Python 3.11, 3.12 and 3.13**. This included real pip inspection of synthetic
+  metadata, the locked profile, wheel corruption cases and CLI checks. All
+  23 changed files matched the archive before this verification record and
+  subsequent reviewer-assignment changes.
+- Hash-pinned builds and artifact gates passed. Independent installed checks
+  matched 324 expected files against the local build digest, rejected a wrong
+  digest before accessing the installation and detected an earlier build
+  with the same version. The installed model-blocked consumer check passed
+  outside the checkout. Local build records are not independent approvals.
+- The retained 45-alert comparison and all four tested selections replayed.
+  Separate runtime and build audits replayed against source. The runtime
+  audit still reports **Pillow**; see the [dependency review](DEPENDENCY_SECURITY.md)
+  for scope, installation drift and the limitations of these measurements.
+
+No GitHub alert was dismissed, no hosted CI result is inferred from local checks,
+and no release, public evidence archive or production deployment was made.
+
+## Separate private reviewer assignments — 25 December 2026
+
+- Full checkout suite with the paired local producer and explicit installer
+  and profile checks: **6,445 passed, 12 skipped, 16 warnings**. All 97
+  focused console tests passed.
+- The hash-pinned build passed. All 30 changed files matched the source
+  distribution before this entry; 100 focused tests passed from that archive.
+  All 325 checked installed files matched the wheel. The installed consumer
+  replay passed with model frameworks blocked.
+- The Python 3.11 terminal command reviewed two separately shuffled
+  assignments without importing LureBench. One session saved after a single
+  decision and resumed into a new file. Producer replay across five synthetic
+  library notices preserved one fraud agreement, two disagreements, one
+  uncertain case and one unfinished case. Scripted choices do not establish
+  reviewer identity or independence. Public producer compatibility remains
+  a separate release requirement.
+
 ## Remaining external work
 
 Independent external pilot validation and coordinated producer/consumer release

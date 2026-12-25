@@ -7,6 +7,7 @@ Default API tests do not require an image-processing stack.
 import copy
 import os
 import socket
+import sys
 from importlib.metadata import version
 
 import pytest
@@ -18,8 +19,27 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def block_imagemath(monkeypatch):
+    """GHSA-rr9w-vmjp-9cg9: PNG rendering must work without Pillow's ImageMath."""
+    import PIL
+
+    def unexpected_math(*args, **kwargs):
+        pytest.fail("scorecard rendering must not call ImageMath")
+
+    # Earlier imports may have retained a reference to the module.
+    cached = sys.modules.get("PIL.ImageMath")
+    if cached is not None:
+        for name in ("eval", "lambda_eval", "unsafe_eval"):
+            if hasattr(cached, name):
+                monkeypatch.setattr(cached, name, unexpected_math)
+
+    # Block both 'import PIL.ImageMath' and 'from PIL import ImageMath'.
+    monkeypatch.setitem(sys.modules, "PIL.ImageMath", None)
+    monkeypatch.delattr(PIL, "ImageMath", raising=False)
+
+
 @pytest.fixture
-def plotting(monkeypatch, tmp_path):
+def plotting(monkeypatch, tmp_path, request):
     monkeypatch.setenv("MPLCONFIGDIR", str(tmp_path / "matplotlib"))
     monkeypatch.setenv("MPLBACKEND", "Agg")
 
@@ -29,6 +49,9 @@ def plotting(monkeypatch, tmp_path):
     monkeypatch.setattr(socket.socket, "connect", no_network)
     monkeypatch.setattr(socket, "create_connection", no_network)
     assert Version(version("pillow")) >= Version("13.0.0")
+    if getattr(request, "param", None) == "without-ImageMath":
+        block_imagemath(monkeypatch)
+
     import matplotlib
 
     matplotlib.use("Agg")
@@ -77,6 +100,7 @@ def card_for(kind):
     }}
 
 
+@pytest.mark.parametrize("plotting", ["without-ImageMath", "default"], indirect=True)
 @pytest.mark.parametrize("kind", ["robustness", "cross-model"])
 def test_real_png_round_trip_preserves_data_and_closes_figures(plotting, tmp_path, kind):
     plt, Image, robustness, cross_model = plotting

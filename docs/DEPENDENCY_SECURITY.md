@@ -1,5 +1,46 @@
 # Dependency security review
 
+## Optional rendering and retained alerts — 25 December 2026
+
+Use the core API or JSON/Markdown scorecards when PNG output is unnecessary.
+Keep `viz` in a separate environment if rendering is required. A previously
+installed package may remain present; check the actual environment separately.
+For a proposed lock, [compare core and visualization profiles](DEPENDENCY_AUDIT.md#compare-core-and-optional-dependency-profiles-offline)
+without installing either one.
+
+The [ImageMath advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+includes the locked **Pillow 13.0.0** and lists no patched version. The
+13.0.0 floor addressed earlier findings; it is not a fix for this one.
+Both synthetic PNG renderers passed with `PIL.ImageMath` unavailable as well as
+with the default imports on Python 3.12, Matplotlib 3.11.1 and Pillow 13.0.0.
+This tests two rendering paths, not all third-party operations or future inputs.
+
+An authorized read-only snapshot contained 45 open default-branch alerts.
+Against this local lock 44 were outside their reported ranges, including all
+six critical alerts. Only the ImageMath finding matched. No alert was dismissed.
+Private snapshots and reports are excluded from the repository.
+
+| Local selection, macOS ARM, Python 3.12 | Selected packages | Matches in supplied snapshot |
+|---|---:|---|
+| Core API | 28 | None |
+| `dev` | 44 | None |
+| `viz` | 38 | Pillow |
+| `dev,viz` | 53 | Pillow |
+
+The separate all-extras runtime audit checked 53 selected packages and returned
+one finding (Pillow); the one-package build inventory returned none. Both
+retained reports replayed against the checkout. These checks do not establish
+coverage of other platforms, installed-environment safety or release readiness.
+
+In a separate temporary environment the built wheel plus `dev,viz` matched all
+54 observed names and versions, **including the affected Pillow version**.
+Comparing that same [installation evidence](DEPENDENCY_AUDIT.md#compare-a-retained-installation-offline)
+against the core API profile reported 25 unexpected packages and still counted
+the installed Pillow finding. The core profile alone would not report it.
+This is why the installation check reports both drift and observed alerts.
+Use the separate [producer gate](PRODUCER_COMPATIBILITY.md) as well: a matching
+LureBench version number is not proof of matching producer behavior.
+
 ## Companion Accelerate review — 12 December 2026
 
 The optional LureBench model stack's Accelerate risk remains separate from

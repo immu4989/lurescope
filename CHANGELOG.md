@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Review one private LureBench assignment in an approved terminal. Verify
+  the assignment digest before display and preserve partial answers in new
+  response files without sharing decisions with the other reviewer.
+
+- Compare a fresh installation's package files and metadata with a pinned
+  wheel before import. CI checks the installed bytes against the local build
+  record; separate approval of the artifact remains an operator responsibility.
+
+- Check retained `pip inspect` metadata against the selected lock profile.
+  Flag unexpected, missing and changed packages, and compare installed
+  versions with the supplied alerts even when the planned profile excludes them.
+
+- Compare core and optional dependency selections with retained alerts offline
+  while preserving universal-lock findings. Re-export for exact local verification.
+- Exercise both PNG renderers without ImageMath. The Pillow 13.0.0 advisory
+  remains open for `viz`; the core API does not require it.
+
 - Check a private review delivery against a separately retained manifest digest,
   independently of the producer. Support counts, conditional rates and group
   comparisons. A byte match is not authentication or source replay.

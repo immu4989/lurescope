@@ -28,6 +28,47 @@ class ForbidModelFrameworks:
         return None
 
 
+def _check_review_assignments(work, dataset, scope_cli):
+    """Exercise the two installed packages with a synthetic one-case terminal."""
+    from lurebench.label_assignments import (
+        merge_label_responses,
+        prepare_label_assignments,
+        verify_label_responses,
+    )
+
+    class SyntheticTerminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    folder = work / "assignments"
+    dispatch = prepare_label_assignments(
+        dataset, folder, reviewers=["synthetic-a", "synthetic-b"],
+        rubric="demo-v1", include_private_source=True,
+    )
+    replies = []
+    for slot, answer in (("first", "b"), ("second", "f")):
+        output = work / f"{slot}-reply.json"
+        stdout, terminal = io.StringIO(), SyntheticTerminal()
+        with (patch.object(sys, "stdin", SyntheticTerminal(answer + "\n")),
+              contextlib.redirect_stderr(terminal), contextlib.redirect_stdout(stdout)):
+            status = scope_cli([
+                "review-assignment", "--assignment", str(folder / f"{slot}.json"),
+                "--expected-sha256", dispatch[f"{slot}_sha256"],
+                "--out", str(output), "--show-private-text",
+            ])
+        if (status or "Synthetic installed fixture" not in terminal.getvalue()
+                or "Synthetic installed fixture" in stdout.getvalue()
+                or "Synthetic installed fixture" in output.read_text(encoding="utf-8")):
+            raise ValueError("installed assignment boundary failed")
+        replies.append(output)
+    sources = (dataset, folder / "coordinator.json", *replies, work / "merged.json")
+    opts = {"expected_coordinator_sha256": dispatch["coordinator_sha256"]}
+    merged = merge_label_responses(*sources, **opts)
+    if (merged["coverage"]["pairs"]["benign/fraud"] != 1
+            or not verify_label_responses(*sources, **opts)["matches_replay"]):
+        raise ValueError("installed reviewer responses did not preserve ordered disagreement")
+
+
 def _check_label_sensitivity():
     """Exercise both installed CLIs using synthetic inputs, never real inference."""
     from lurebench.label_evidence import prepare_label_evidence
@@ -44,6 +85,7 @@ def _check_label_sensitivity():
         dataset = work / "messages.jsonl"
         save_jsonl([Lure("synthetic", "Synthetic installed fixture", 1, "human", "phishing")],
                    dataset)
+        _check_review_assignments(work, dataset, scope_cli)
         sources = [dataset]
         for name, score in (("baseline", .1), ("candidate", .9)):
             study = work / name

@@ -53,6 +53,7 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 **[Explore evidence in-browser →](https://immu4989.github.io/lurescope/#evidence)** ·
 **[Inspect lineage-aware detector uncertainty (unreleased) →](docs/EVIDENCE_EXPLORER.md)** ·
 [Review repeated-trial outcomes (unreleased)](docs/EVIDENCE_EXPLORER.md#repeated-trial-report-claims) ·
+[Review a private assignment offline (unreleased)](docs/REVIEW_ASSIGNMENT.md) ·
 **[Verify the Golden Pilot →](examples/shadow-pilot/README.md)** ·
 **[Pre-register a Pilot Gate →](docs/PILOT_GATE.md)** ·
 **[Plan analyst review capacity (unreleased) →](docs/CAPACITY_PLANNING.md)** ·
@@ -863,8 +864,10 @@ uv sync --locked --extra viz  # optional PNG dependencies; not needed for Markdo
 uv run --frozen --extra viz python scripts/robustness_scorecard.py --data <corpus.jsonl> --out-md SCORECARD.md --out-png docs/assets/scorecard.png
 ```
 
-The unreleased `viz` extra requires Pillow 13.0.0+; the default API installation
-does not need Pillow. See the [dependency review and upgrade limits](docs/DEPENDENCY_SECURITY.md).
+The unreleased `viz` extra requires Pillow 13.0.0+, but the locked version is
+still subject to an [ImageMath advisory](docs/DEPENDENCY_SECURITY.md). Skip
+`viz` for the API or Markdown/JSON output. [Check the dependency profile](docs/DEPENDENCY_AUDIT.md#compare-core-and-optional-dependency-profiles-offline)
+before installing a rendering environment.
 
 ## Cross-model: do LLM detectors survive?
 
@@ -953,8 +956,10 @@ For a contributor checkout, clone the repository and install the development
 extras with `python -m pip install -e ".[dev]"`.
 
 **Unreleased source-branch readiness:** run `lurescope check-compatibility` before
-evaluating new capabilities. Its nine offline probes include group accounting,
-same-group regressions and source-bound replay, with no model/provider calls.
+evaluating new capabilities. Its 13 offline probes include group accounting,
+reference-label sensitivity, conditional rates and both private replay formats,
+with no model/provider calls. Also [compare the installed package inventory](docs/DEPENDENCY_AUDIT.md#compare-a-retained-installation-offline)
+with the intended profile; the two checks answer different questions.
 The current public producer pin does not contain all
 source-branch changes; a paired checkout passing tests is not a release-ready
 installation. See the [offline capability gate and coordinated release procedure](docs/PRODUCER_COMPATIBILITY.md).
