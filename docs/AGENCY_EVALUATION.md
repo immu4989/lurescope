@@ -49,6 +49,7 @@ payments, access permissions, or security policy based solely on a passing repor
 | Approve a study before results | [Pilot Gate](PILOT_GATE.md), fixed control, explicit sample and workload limits | Mission owner, data approval, sampling frame, review protocol, trusted preregistration |
 | Keep labels independent | [External prediction workflow](EXTERNAL_PREDICTIONS.md) and fixed-vocabulary analyst log | Actual access separation, blinded review, label adjudication, protected held-out data |
 | Evaluate without dropping failures | [Shadow Inbox](SHADOW_INBOX.md), coverage/error/uncertain counts and exact per-metric bounds | Representative sampling and correct labels; small synthetic fixtures cannot establish effectiveness |
+| Check what may have been missed | [Random audit of the unrouted queue](UNROUTED_AUDIT.md), with unresolved reviews included | Complete frozen frame, witnessed single draw, independently retained pins, authorized case linkage and sound adjudication |
 | Share minimized, verifiable observations | [Federal Email Assurance](FEDERAL_EMAIL_ASSURANCE.md), signed receipts, offline SIEM exports | Trusted key distribution, retention/access rules, approved recipients and independent interpretation |
 | Decide whether to proceed | Gate result and explicit limitations | Human decision, rollback plan, monitored trial, incident ownership, lifecycle funding and external security review |
 

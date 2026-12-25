@@ -219,7 +219,7 @@ subject to their **16 MiB** report cap and separate source limits. Successful
 inspection/replay is not a performance pass, confidence statement, population
 inference or deployment approval. For a relocated bundle, first
 [check the delivery](REVIEW_TRANSFER.md) against a separately protected digest.
-The browser does not perform that check. The [v4 compatibility gate](PRODUCER_COMPATIBILITY.md)
+The browser does not perform that check. The [v5 compatibility gate](PRODUCER_COMPATIBILITY.md)
 tests synthetic producer behavior separately; it does not validate your file.
 
 Raw reports contain case identifiers, stored/allowed labels, per-case outcome

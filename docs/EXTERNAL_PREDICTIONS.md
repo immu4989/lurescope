@@ -1,7 +1,7 @@
 # Inspect results from your own detector
 
 **Unreleased; use matching reviewed source checkouts.** The public LureBench
-0.11.0 lock still fails the [13-check v4 gate](PRODUCER_COMPATIBILITY.md).
+0.11.0 lock still fails the [14-check v5 gate](PRODUCER_COMPATIBILITY.md).
 Do not assume hosted support. LureBench accepts offline external prediction exports.
 LureScope displays their import receipts and existing comparison reports locally.
 Neither tool needs the detector's credentials or performs new inference.

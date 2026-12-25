@@ -143,6 +143,9 @@ IDs. They report:
   false-positive rate.
 
 For performance metrics, `high` and `review` mean “routed”; `low` means “not routed.”
+To check for missed fraud among all low-tier cases in one run, use the
+separate [fixed-sample audit](UNROUTED_AUDIT.md). It retains uncertain and
+missing reviews as possible fraud and does not fill in pilot labels.
 Unlabeled and `uncertain` cases are excluded from performance denominators. A pilot
 with low label coverage or few fraud/benign decisions cannot support a deployment
 claim. Define acceptance criteria, sampling, review protocol, and confidence

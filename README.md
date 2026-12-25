@@ -57,6 +57,7 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 **[Verify the Golden Pilot →](examples/shadow-pilot/README.md)** ·
 **[Pre-register a Pilot Gate →](docs/PILOT_GATE.md)** ·
 **[Plan analyst review capacity (unreleased) →](docs/CAPACITY_PLANNING.md)** ·
+**[Audit unflagged mail (unreleased) →](docs/UNROUTED_AUDIT.md)** ·
 **[Export federal OSCAL evidence →](docs/FEDERAL_EMAIL_ASSURANCE.md)** ·
 **[Bridge CISA SCuBA evidence →](docs/SCUBA_BRIDGE.md)** ·
 **[Track signed assurance drift →](docs/SCUBA_DRIFT.md)** ·
@@ -97,7 +98,7 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 | Check whether disputed labels could reverse a claimed detector improvement | [Private browser review and independent CLI inspection](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
 | Inspect error-rate changes without treating uncertain class sizes as fixed | [Exact fractions, missing classes and full review coverage](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
 | Check a private study delivery against a separately retained manifest digest | [Offline transfer check and reviewer steps](docs/REVIEW_TRANSFER.md) **(unreleased)** |
-| Check whether the installed producer actually supports the evaluation workflow | [13 offline compatibility checks](docs/PRODUCER_COMPATIBILITY.md) **(unreleased)** |
+| Check whether the installed producer actually supports the evaluation workflow | [14 offline compatibility checks](docs/PRODUCER_COMPATIBILITY.md) **(unreleased)** |
 | Run a reproducible, synthetic operational pilot | [One-command pilot and its limits](docs/OPERATIONAL_PILOT.md) |
 | Plan an agency or independent organizational evaluation | [Evaluation path, evidence gates, and remaining gaps](docs/AGENCY_EVALUATION.md) |
 | Review declared software dependencies and their relationships | [Checked lockfile SBOM projection and limits](docs/LOCK_SBOM.md) **(unreleased)** |
@@ -956,7 +957,7 @@ For a contributor checkout, clone the repository and install the development
 extras with `python -m pip install -e ".[dev]"`.
 
 **Unreleased source-branch readiness:** run `lurescope check-compatibility` before
-evaluating new capabilities. Its 13 offline probes include group accounting,
+evaluating new capabilities. Its 14 offline probes include finite-population sampling, group accounting,
 reference-label sensitivity, conditional rates and both private replay formats,
 with no model/provider calls. Also [compare the installed package inventory](docs/DEPENDENCY_AUDIT.md#compare-a-retained-installation-offline)
 with the intended profile; the two checks answer different questions.

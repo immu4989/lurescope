@@ -28,6 +28,53 @@ class ForbidModelFrameworks:
         return None
 
 
+class SyntheticTerminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def _check_unrouted(work):
+    """A fixed six-case frame, real draw, two clean judgments and one missing."""
+    from lurescope import shadow, unrouted, unrouted_inspection
+    from lurescope.cli import main
+
+    source, bundle = work / "notices", work / "shadow"
+    source.mkdir()
+    for i in range(6):
+        (source / f"{i}.eml").write_bytes(f"Subject: Library {i}\n\nCalendar notes.".encode())
+    shadow.run_shadow_inbox([source], bundle, detector_name="heuristic-v0", threshold=.5)
+    plan, draw, log = work / "plan", work / "draw", work / "sample.jsonl"
+    design = unrouted.plan(bundle, plan, sample=3, protocol_sha256="a" * 64)
+    if design["population"] != 6:
+        raise ValueError("installed audit frame lost synthetic cases")
+    pins = {"expected_plan_sha256": design["plan_sha256"]}
+    drawn = unrouted.draw(bundle, plan, draw, **pins)
+    pins["expected_draw_sha256"] = drawn["draw_sha256"]
+    if unrouted.verify_draw(bundle, plan, draw, **pins) != drawn:
+        raise ValueError("installed sample selection did not reproduce")
+    stdout = io.StringIO()
+    with (patch.object(sys, "stdin", SyntheticTerminal("b\nb\nq\n")),
+          contextlib.redirect_stderr(SyntheticTerminal()), contextlib.redirect_stdout(stdout)):
+        status = main([
+            "audit-unrouted", "record", str(bundle), "--plan", str(plan),
+            "--expected-plan-sha256", design["plan_sha256"], "--draw", str(draw),
+            "--expected-draw-sha256", drawn["draw_sha256"], "--out", str(log),
+        ])
+    if status or "case-" in stdout.getvalue():
+        raise ValueError("installed sample recording failed")
+    pins["expected_labels_sha256"] = json.loads(stdout.getvalue())["labels_sha256"]
+    inputs = bundle, plan, draw, log, work / "bound"
+    result = unrouted.report(*inputs, **pins)
+    checked = unrouted_inspection.inspect_report(
+        inputs[-1], expected_report_sha256=result["report_sha256"],
+    )
+    if checked["sources_verified"] is not False or checked["bound"] != result["bound"]:
+        raise ValueError("installed aggregate inspection misstates source verification")
+    if (result["bound"]["upper_total"] != 4 or result["bound"]["unresolved"] != 1
+            or result != unrouted.verify(*inputs, **pins)):
+        raise ValueError("installed sample audit lost a missing review")
+
+
 def _check_review_assignments(work, dataset, scope_cli):
     """Exercise the two installed packages with a synthetic one-case terminal."""
     from lurebench.label_assignments import (
@@ -35,10 +82,6 @@ def _check_review_assignments(work, dataset, scope_cli):
         prepare_label_assignments,
         verify_label_responses,
     )
-
-    class SyntheticTerminal(io.StringIO):
-        def isatty(self):
-            return True
 
     folder = work / "assignments"
     dispatch = prepare_label_assignments(
@@ -176,11 +219,11 @@ def main(argv=None):
     compatibility = importlib.import_module("lurescope.compatibility")
     with patch.object(service, "_detector", side_effect=AssertionError("probe loaded a model")):
         report = compatibility.check_compatibility()
-        if (report["profile"] != "lurescope-producer-capabilities-v4"
-                or len(report["checks"]) != 13 or report["compatible"] is not True
+        if (report["profile"] != "lurescope-producer-capabilities-v5"
+                or len(report["checks"]) != 14 or report["compatible"] is not True
                 or [row["capability"] for row in report["checks"][9:]] != [
                     "reference-label-sensitivity", "conditional-reference-rates",
-                    "private-label-review", "private-trial-review",
+                    "private-label-review", "private-trial-review", "finite-population-audit",
                 ] or any(row["status"] != "supported" for row in report["checks"])):
             raise ValueError("installed producer lacks required evaluation capabilities")
         _check_label_sensitivity()
@@ -490,6 +533,8 @@ def main(argv=None):
             else:
                 raise ValueError("installed trial handoff bypassed enforced policy mode")
 
+    with tempfile.TemporaryDirectory(prefix="lurescope-audit-") as directory:
+        _check_unrouted(Path(directory))
     for name, module in list(sys.modules.items()):
         if name == "lurescope" or name.startswith("lurescope."):
             location = getattr(module, "__file__", None)

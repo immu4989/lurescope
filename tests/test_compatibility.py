@@ -42,7 +42,7 @@ def test_reports_all_probes_and_redacts_errors(monkeypatch, failure, status, cap
     assert "private material" not in raw
     report = json.loads(raw)
     assert report["compatible"] is False
-    assert len(report["checks"]) == 13
+    assert len(report["checks"]) == 14
     assert {check["status"] for check in report["checks"]} == {status}
 
 
@@ -80,26 +80,28 @@ def test_real_report_does_not_construct_models_or_use_network(monkeypatch):
     report = compatibility.check_compatibility()
     # Both released and paired-source dependencies are valid test environments.
     # This test must not conflate consumer unit coverage with producer readiness.
-    assert len(report["checks"]) == 13
+    assert len(report["checks"]) == 14
+    assert report["checks"][-1]["capability"] == "finite-population-audit"
     assert report["compatible"] == all(c["status"] == "supported" for c in report["checks"])
 
 
-def test_v3_success_cannot_mask_a_missing_review_workflow(monkeypatch):
+def test_earlier_successes_cannot_mask_a_missing_review_or_audit(monkeypatch):
     required = (
         ("reference-label-sensitivity", "lurebench.label_sensitivity"),
         ("conditional-reference-rates", "lurebench.label_rates"),
         ("private-label-review", "lurebench.label_review"),
         ("private-trial-review", "lurebench.trial_review"),
+        ("finite-population-audit", "lurebench.finite_audit"),
     )
     probes = compatibility._PROBES
     assert tuple((name, path) for name, path, _ in probes[9:]) == required
-    for missing in range(9, 13):
+    for missing in range(9, 14):
         monkeypatch.setattr(compatibility, "_PROBES", tuple(
             (name, "math", probe if i == missing else (lambda module: None))
             for i, (name, _, probe) in enumerate(probes)
         ))
         report = compatibility.check_compatibility()
-        assert report["profile"] == "lurescope-producer-capabilities-v4"
+        assert report["profile"] == "lurescope-producer-capabilities-v5"
         assert report["compatible"] is False
         assert report["checks"] == [
             {"capability": name, "status": "missing" if i == missing else "supported"}

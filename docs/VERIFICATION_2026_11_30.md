@@ -1432,6 +1432,35 @@ and no release, public evidence archive or production deployment was made.
   reviewer identity or independence. Public producer compatibility remains
   a separate release requirement.
 
+## Unrouted queue audit — 25 December 2026
+
+- The full paired checkout passed **6,820 tests, 13 skipped, 16 warnings**,
+  with explicit installer and profile checks enabled. The v5 producer
+  diagnostic supported all 14 capabilities with the adjacent source.
+  Isolated use of locked public LureBench 0.11.0 still exits 1, including
+  missing finite-population support. That is a release blocker.
+- From the extracted source archive, audit, compatibility and documentation
+  tests passed on **each of Python 3.11, 3.12 and 3.13**: 608 passed and one
+  skipped with the paired source; 324 passed and 285 skipped with the public
+  producer. Skips for missing functionality do not demonstrate support.
+- Both hash-pinned builds passed. All 26 changed consumer files matched the
+  source archive before this entry. The installed consumer matched 328 wheel
+  files and passed the model-framework-blocked check on all three interpreters,
+  including the synthetic six-unit audit and independent aggregate check.
+- [Sample selection](UNROUTED_AUDIT.md) was enumerated for all sizes through
+  population six. A synthetic 1,000-unit census reproduced three known events.
+  A separate terminal exercise saved and resumed one synthetic case, replayed
+  the resulting report and rejected a previously valid log and report under
+  the corrected log pin. Tests also rejected a hard-linked pilot log.
+- The independent aggregate calculation ran in isolated mode without site
+  packages on all three interpreters. The endpoint check agreed with the paired
+  calculator on 2,500 synthetic examples and rejected the adjacent 5,000 wrong
+  counts. This is a check of reported arithmetic only, not source verification.
+
+No production mail, external model, real reviewer or deployment was involved.
+These tests cannot establish that an operator drew once, used a complete frame,
+kept the authoritative pins or correctly cleared the cases.
+
 ## Remaining external work
 
 Independent external pilot validation and coordinated producer/consumer release

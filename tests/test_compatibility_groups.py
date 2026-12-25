@@ -161,9 +161,9 @@ def test_seven_older_successes_cannot_hide_missing_group_support(monkeypatch):
         for index, (name, _, probe) in enumerate(compatibility._PROBES)
     ))
     report = compatibility.check_compatibility()
-    assert report["profile"] == "lurescope-producer-capabilities-v4"
+    assert report["profile"] == "lurescope-producer-capabilities-v5"
     assert not report["compatible"]
-    assert [row["status"] for row in report["checks"]] == ["supported"] * 7 + ["missing"] * 6
+    assert [row["status"] for row in report["checks"]] == ["supported"] * 7 + ["missing"] * 7
 
 
 @pytest.mark.parametrize("mismatch", ["partition", "threshold"])

@@ -4251,6 +4251,10 @@ def main(argv=None) -> int:
         return _export(args[1:])
     if args and args[0] == "shadow":
         return _shadow(args[1:])
+    if args and args[0] == "audit-unrouted":
+        from .unrouted_cli import main as audit_main
+
+        return audit_main(args[1:])
     if args and args[0] == "defender":
         return _defender(args[1:])
     if args and args[0] == "lureeval":

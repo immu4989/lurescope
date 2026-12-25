@@ -1,6 +1,6 @@
 # Check the producer actually installed
 
-**The current public LureBench 0.11.0 lock fails the unreleased v4 gate.**
+**The current public LureBench 0.11.0 lock fails the unreleased v5 gate.**
 The paired source checkout also declares 0.11.0, so a version check or a passing
 paired-source test cannot establish release readiness.
 
@@ -10,9 +10,9 @@ paired-source test cannot establish release readiness.
 lurescope check-compatibility
 ```
 
-The JSON profile `lurescope-producer-capabilities-v4` requires all **13** finite
+The JSON profile `lurescope-producer-capabilities-v5` requires all **14** finite
 synthetic checks to be `supported` (exit **0**). Any `missing` or `failed` check
-means `compatible: false` (exit **1**), even if all nine v3 checks pass.
+means `compatible: false` (exit **1**), even if all 13 v4 checks pass.
 Invalid arguments exit **2**. The diagnostic does not install, repair or upgrade
 anything. Failures omit exception messages, paths and environment values.
 
@@ -31,6 +31,11 @@ anything. Failures omit exception messages, paths and environment values.
 | `conditional-reference-rates` | Check nested counts, exact error-response and no-decision fractions, and undefined rates when a class is absent |
 | `private-label-review` | Export and replay separate eight-file bundles for `sensitivity` and `rates` after relocation |
 | `private-trial-review` | Export and replay the distinct nine-file operational-group comparison after relocation, retaining incomplete work and coverage gaps |
+| `finite-population-audit` | Check exact without-replacement limits, equality at the cutoff, unresolved reviews, census counts, minimum clean sample and rejection of invalid types |
+
+[Unrouted audit](UNROUTED_AUDIT.md) reporting and verification validate
+private inputs locally and run the finite-population probe before passing
+any real counts to the producer. The probe does not validate the draw itself.
 
 Both [private review workflows](EXTERNAL_PREDICTIONS.md#private-review-bundles)
 retain **unsanitized labeled sources**. The probes require explicit consent,
@@ -38,7 +43,7 @@ check private POSIX modes and exact file bytes, and test read-only replay withou
 the originals. A rehashed manifest cannot excuse a stale report.
 
 There are no detector constructors, provider calls, credential reads, network
-requests or retained report files. The v4 profile creates private temporary
+requests or retained report files. The v5 profile creates private temporary
 synthetic evidence directories and removes them after each probe, including on
 failure. Fixed scores are fixtures, not model measurements. It requires a writable
 temporary directory. Ordinary Python imports may create bytecode caches;

@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Add optional `--max-total` to aggregate audit inspection. Independently
+  calculate the first mistaken-clearance scenario that exceeds the target,
+  without reading the source log or changing the original report.
+
+- Audit a frozen Shadow Inbox low-tier population. Bind a fixed sample and
+  random draw, collect a separate resumable review log, and reproduce an
+  exact upper count under a separately registered final log digest. The v5
+  compatibility profile adds a 14th check for the finite-population producer.
+  Independently check the reported limit without the case list or LureBench
+  with `audit-unrouted inspect`; this does not verify the source evidence.
+
 - Review one private LureBench assignment in an approved terminal. Verify
   the assignment digest before display and preserve partial answers in new
   response files without sharing decisions with the other reviewer.

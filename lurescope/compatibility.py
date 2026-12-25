@@ -19,7 +19,7 @@ from .compatibility_groups import trial_group_comparison, trial_groups
 from .compatibility_labels import conditional_reference_rates, reference_label_sensitivity
 from .compatibility_reviews import private_label_review, private_trial_review
 
-PROFILE = "lurescope-producer-capabilities-v4"
+PROFILE = "lurescope-producer-capabilities-v5"
 
 
 class _MissingCapability(Exception):
@@ -57,7 +57,7 @@ def _rejects(function, *args):
         function(*args)
     except ValueError:
         return
-    raise ValueError("invalid calibration input was accepted")
+    raise ValueError("invalid producer input was accepted")
 
 
 def _preflights(module):
@@ -129,6 +129,71 @@ def require_moderation_results():
         raise RuntimeError("moderation requires a compatible strict-result adapter") from None
 
 
+def _audit_equal(actual, expected):
+    # Numeric equality (and even JSON) can hide an int subclass.
+    if type(actual) is not type(expected) or actual != expected:
+        raise ValueError("finite-audit result differs from its finite reference")
+    if type(expected) is dict:
+        for key, value in expected.items():
+            _audit_equal(actual[key], value)
+
+
+def _audit_case(module, population, sample, confirmed, unresolved, *, total, confidence=None):
+    # Exercise the default as well as explicit basis points on both public paths.
+    args = () if confidence is None else (confidence,)
+    possible = confirmed + unresolved
+    _audit_equal(module.upper_total(population, sample, possible, *args), total)
+    _audit_equal(module.audit_bound(population, sample, confirmed, unresolved, *args), {
+        "schema": "lurebench-finite-audit-v1",
+        "population": population, "sample": sample, "confirmed": confirmed,
+        "unresolved": unresolved, "cleared": sample - possible, "possible": possible,
+        "confidence_bps": 9500 if confidence is None else confidence,
+        "upper_total": total, "upper_fraction": {"numerator": total, "denominator": population},
+    })
+
+
+def require_finite_audit(module):
+    """Probe fixed-size sampling without replacement before supplying any real counts."""
+    _require(module, "upper_total", "minimum_clean_sample", "audit_bound")
+
+    # At K=3 exactly one of 20 triples is clean. Equality excludes K=3;
+    # one more basis point includes it. Two clean draws cannot meet a cap of 2.
+    _audit_case(module, 6, 2, 0, 0, total=4)
+    _audit_case(module, 6, 3, 0, 0, total=2)
+    _audit_case(module, 6, 3, 0, 0, total=3, confidence=9501)
+    # At K=4 exactly four triples have at most one event. Include unresolved
+    # units in the tail and sampled events in the population total, even at census.
+    _audit_case(module, 6, 3, 0, 1, total=3, confidence=8000)
+    _audit_case(module, 10, 5, 1, 0, total=5)
+    _audit_case(module, 12, 6, 1, 2, total=6, confidence=5000)
+    _audit_case(module, 6, 6, 1, 2, total=3)
+    _audit_case(module, 6, 3, 0, 3, total=6)
+    _audit_case(module, 1, 1, 0, 0, total=0, confidence=1)
+    _audit_case(module, 10_000, 1, 0, 0, total=9998, confidence=9999)
+
+    plan = module.minimum_clean_sample
+    _audit_equal(plan(6, 2), 3)
+    _audit_equal(plan(6, 2, 9501), 4)
+    _audit_equal(plan(6, 0), 6)
+    _audit_equal(plan(6, 0, 1), 1)
+    _audit_equal(plan(10_000, 10_000, 9999), 1)
+
+    class IntSubclass(int):
+        pass
+
+    # True would be in range in every slot if silently converted to 1.
+    population, sample, count, confidence = (0, 10_001), (0, 7), (-1, 2), (0, 10_000)
+    for function, valid, limits in (
+        (module.upper_total, (6, 1, 0, 9500), (population, sample, count, confidence)),
+        (plan, (6, 0, 9500), (population, (-1, 7), confidence)),
+        (module.audit_bound, (6, 1, 0, 0, 9500), (population, sample, count, count, confidence)),
+    ):
+        for index, outside in enumerate(limits):
+            for bad in (*outside, True, IntSubclass(1), 1.0, "1", None):
+                _rejects(function, *valid[:index], bad, *valid[index + 1:])
+    _rejects(module.audit_bound, 6, 3, 2, 2)
+
+
 _PROBES = (
     ("exact-binomial-tails", "lurebench.calibration", _numerics),
     ("calibration-preflights", "lurebench.calibration", _preflights),
@@ -144,6 +209,7 @@ _PROBES = (
     ("conditional-reference-rates", "lurebench.label_rates", conditional_reference_rates),
     ("private-label-review", "lurebench.label_review", private_label_review),
     ("private-trial-review", "lurebench.trial_review", private_trial_review),
+    ("finite-population-audit", "lurebench.finite_audit", require_finite_audit),
 )
 
 
