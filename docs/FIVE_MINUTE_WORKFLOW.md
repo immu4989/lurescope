@@ -5,6 +5,14 @@ a content-minimized evidence bundle, and transport-ready Splunk and Microsoft
 Sentinel records. It does not contact an LLM provider, visit links, open
 attachments, or send the sample email anywhere.
 
+For sensitive reports, use the local CLI steps below. In the
+[unreleased workbench](WORKBENCH_PRIVACY.md), browser-only mode immediately
+reads a selected `.eml` for a limited preview in the tab without uploading it.
+In API mode, selecting a file only stages it. The workbench waits until you
+click **Send file for triage** to read and send the entire original file,
+including attachments, to the displayed origin. Downloading a LureProof in
+API mode sends the file again.
+
 ## 1. Install the released package
 
 ```bash

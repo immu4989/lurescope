@@ -50,6 +50,8 @@ payments, access permissions, or security policy based solely on a passing repor
 | Keep labels independent | [External prediction workflow](EXTERNAL_PREDICTIONS.md) and fixed-vocabulary analyst log | Actual access separation, blinded review, label adjudication, protected held-out data |
 | Evaluate without dropping failures | [Shadow Inbox](SHADOW_INBOX.md), coverage/error/uncertain counts and exact per-metric bounds | Representative sampling and correct labels; small synthetic fixtures cannot establish effectiveness |
 | Check what may have been missed | [Random audit of the unrouted queue](UNROUTED_AUDIT.md), with unresolved reviews included | Complete frozen frame, witnessed single draw, independently retained pins, authorized case linkage and sound adjudication |
+| Examine both missed cases and the burden of false alarms | [Reconcile referral and low-tier reviews](ROUTING_AUDIT.md) | Retain every incomplete review, check both label directions and investigate excluded failures separately; referrals are not final actions |
+| Combine offices that sample at different rates | [Register and replay a family audit](AUDIT_FAMILY.md) using aggregate documents | Establish disjoint frames and one protocol before sampling; require every office and verify each site's evidence locally |
 | Share minimized, verifiable observations | [Federal Email Assurance](FEDERAL_EMAIL_ASSURANCE.md), signed receipts, offline SIEM exports | Trusted key distribution, retention/access rules, approved recipients and independent interpretation |
 | Decide whether to proceed | Gate result and explicit limitations | Human decision, rollback plan, monitored trial, incident ownership, lifecycle funding and external security review |
 

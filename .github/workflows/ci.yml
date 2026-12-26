@@ -86,6 +86,9 @@ jobs:
         run: >-
           node --test tests/browser_engine.test.cjs tests/evidence_explorer.test.cjs tests/label_evidence.test.cjs
           tests/capacity_planner.test.cjs tests/capacity_ui.test.cjs tests/workbench_ui.test.cjs
+          tests/workbench_messages.test.cjs tests/workbench_mail.test.cjs
+          tests/workbench_local.test.cjs tests/workbench_clear.test.cjs
+          tests/referral_core.test.cjs tests/referral_ui.test.cjs
       - name: Verify browser weights against pinned data-only source
         if: matrix.python-version == '3.12'
         run: uv run --frozen python scripts/export_static_model.py --check

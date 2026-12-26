@@ -34,7 +34,20 @@ def _read_public_key(path: Optional[str]) -> Optional[bytes]:
 
 
 def _serve(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(prog="lurescope", description="Run the LureScope API + lab.")
+    parser = argparse.ArgumentParser(
+        prog="lurescope", formatter_class=argparse.RawDescriptionHelpFormatter,
+        usage="lurescope [SERVER OPTIONS] | lurescope COMMAND [OPTIONS]",
+        description=(
+            "Inspect suspicious messages and evaluate fraud controls.\n\n"
+            "Find a task without starting the server:\n"
+            "  lurescope commands                      List commands by task\n"
+            '  lurescope commands --find "audit missed fraud"\n'
+            "  lurescope commands --find email         Search by keyword\n"
+            "  lurescope commands --json               Machine-readable index\n"
+            "  lurescope COMMAND --help                Show command options\n\n"
+            "Without a command, run the LureScope API + lab."
+        ),
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--reload", action="store_true", help="auto-reload on code changes (dev)")
@@ -549,23 +562,39 @@ def _shadow(argv: Sequence[str]) -> int:
 
 
 def _defender(argv: Sequence[str]) -> int:
-    from .shadow import INPUT_FORMATS
+    from .shadow_consistency import INPUT_FORMATS
+    from .unrouted_cli import _Once, _path, _pin, _PrivateParser
 
-    parser = argparse.ArgumentParser(
+    # An extra or misspelled option can expose an export digest or path at
+    # either parser level. Do not decide privacy based on the spelling.
+    parser = _PrivateParser(
         prog="lurescope defender",
+        allow_abbrev=False,
         description=(
             "Pair an offline Microsoft Defender EmailEvents CSV with exported .eml "
             "evidence; no tenant API or mailbox connection is used."
         ),
     )
     commands = parser.add_subparsers(dest="defender_command", required=True)
+    preflight = commands.add_parser(
+        "preflight", allow_abbrev=False, help="check a CSV before opening any message",
+        description=(
+            "Read an EmailEvents CSV and print JSON for event rows, not unique messages. "
+            "The original-fields proxy cannot reconstruct a live decision. "
+            "Keep the output private: it includes the source file SHA-256 and counts."
+        ),
+    )
+    preflight.add_argument("csv", type=_path, metavar="FILE", help="local UTF-8 CSV export")
     import_parser = commands.add_parser(
-        "import", help="create a minimized paired Shadow Inbox bundle"
+        "import", allow_abbrev=False, help="create a minimized paired Shadow Inbox bundle"
     )
     import_parser.add_argument("csv", help="Defender portal EmailEvents CSV export")
     import_parser.add_argument("input", nargs="+", help="exported .eml file or directory")
     import_parser.add_argument("--out", "-o", required=True, help="new private output directory")
     import_parser.add_argument("--format", choices=INPUT_FORMATS, default="auto")
+    import_parser.add_argument("--expected-csv-sha256", type=_pin, action=_Once, metavar="HEX",
+                               help="require the approved CSV digest (64 lowercase hex "
+                                    "characters) before opening any message")
     import_parser.add_argument("--recursive", "-r", action="store_true")
     import_parser.add_argument("--detector", default="tfidf-logreg")
     import_parser.add_argument("--threshold", type=float, default=None)
@@ -580,12 +609,60 @@ def _defender(argv: Sequence[str]) -> int:
     import_parser.add_argument("--max-messages", type=int, default=MAX_BATCH_MESSAGES)
 
     report_parser = commands.add_parser(
-        "report", help="refresh the aggregate Defender-vs-LureScope paired report"
+        "report", allow_abbrev=False,
+        help="refresh the aggregate Defender-vs-LureScope paired report"
     )
     report_parser.add_argument("bundle", help="Defender Shadow Inbox bundle")
     report_parser.add_argument("--confidence", type=float, default=0.95)
 
-    args = parser.parse_args(argv)
+    impact = commands.add_parser(
+        "impact", allow_abbrev=False,
+        help="show read-only referral impact ranges for all unique imported messages",
+        description=(
+            "Print identifier-free aggregate marginal count ranges as JSON without writing files. "
+            "Small cohorts may reveal case-level information. "
+            "Deltas compare LureScope high/review minus Defender attention across "
+            "all unique imported messages, including cases with missing observations."
+        ),
+    )
+    impact.add_argument("bundle", type=_path, metavar="BUNDLE")
+    for name, filename in (("import", "defender-import.json"), ("labels", "analyst-labels.jsonl")):
+        impact.add_argument(
+            f"--expected-{name}-sha256", type=_pin, action=_Once, required=True, metavar="HEX",
+            help=f"independently retained lowercase SHA-256 of {filename}",
+        )
+
+    try:
+        args = parser.parse_args(argv)
+    except ValueError:
+        print("! Invalid defender arguments; see --help.", file=sys.stderr)
+        return 2
+    if args.defender_command == "preflight":
+        from .defender_preflight import inspect_csv
+
+        try:
+            report = inspect_csv(args.csv)
+            print(json.dumps(report, sort_keys=True, allow_nan=False))
+            return 0
+        except (OSError, ValueError, TypeError, KeyboardInterrupt):
+            print("! Defender preflight failed; check CSV and permissions.", file=sys.stderr)
+            return 2
+    if args.defender_command == "impact":
+        try:
+            from .defender_impact import build_impact
+
+            result = build_impact(
+                args.bundle,
+                expected_import_sha256=args.expected_import_sha256,
+                expected_labels_sha256=args.expected_labels_sha256,
+            )
+            print(json.dumps(result, sort_keys=True, allow_nan=False))
+            return 0
+        except (Exception, KeyboardInterrupt):
+            # Even unexpected errors can contain private paths, pins or evidence.
+            print("! Defender impact failed; check bundle, pins and permissions.", file=sys.stderr)
+            return 2
+
     try:
         if args.defender_command == "import":
             from .defender import import_defender_shadow
@@ -604,12 +681,13 @@ def _defender(argv: Sequence[str]) -> int:
                 issuer=args.issuer,
                 signing_key_pem=signing_key,
                 max_messages=args.max_messages,
+                expected_csv_sha256=args.expected_csv_sha256,
             )
             imported = result["import"]
             print(
                 f"paired {imported['matched_message_count']}/{imported['message_count']} "
                 f"messages to {imported['matched_source_row_count']}/"
-                f"{imported['source_row_count']} EmailEvents rows; wrote {args.out}"
+                f"{imported['source_row_count']} EmailEvents rows; wrote private bundle"
             )
             return 1 if result["run"].failed_count else 0
 
@@ -630,8 +708,12 @@ def _defender(argv: Sequence[str]) -> int:
         RuntimeError,
         ValueError,
         json.JSONDecodeError,
-    ) as exc:
-        print(f"! {exc}", file=sys.stderr)
+    ):
+        if args.defender_command == "import":
+            print("! Defender import failed; check inputs, CSV pin and permissions.",
+                  file=sys.stderr)
+        else:
+            print("! Defender report failed; check bundle and permissions.", file=sys.stderr)
         return 2
 
 
@@ -4209,6 +4291,18 @@ def _inspect_label_rates(argv: Sequence[str]) -> int:
 
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "commands":
+        from .command_guide import main as guide_commands
+
+        return guide_commands(args[1:])
+    if args and args[0] == "response-guide":
+        from .response_guide import main as guide_main
+
+        return guide_main(args[1:])
+    if args and args[0] == "referral-worksheet":
+        from .response_guide import referral_worksheet_main
+
+        return referral_worksheet_main(args[1:])
     if args and args[0] == "check-review-transfer":
         from .review_transfer import main as transfer_main
 
@@ -4255,6 +4349,14 @@ def main(argv=None) -> int:
         from .unrouted_cli import main as audit_main
 
         return audit_main(args[1:])
+    if args and args[0] == "audit-family":
+        from .audit_family_cli import main as family_main
+
+        return family_main(args[1:])
+    if args and args[0] == "referral-shift":
+        from .shift_cli import main as shift_main
+
+        return shift_main(args[1:])
     if args and args[0] == "defender":
         return _defender(args[1:])
     if args and args[0] == "lureeval":

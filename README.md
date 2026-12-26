@@ -42,6 +42,11 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 **[Review unreleased hardening and migration →](docs/HARDENING_MIGRATION.md)** ·
 [**Bring your own detector results →**](docs/EXTERNAL_PREDICTIONS.md)
 
+**Find a command (unreleased):** `lurescope commands --find "audit missed fraud"`
+or `lurescope commands --find email`. Try `lurescope audit-unrouted --help`
+for options. Search uses keywords only; never enter private data. Listing
+commands does not start a server. Use `lurescope commands --json` for the full index.
+
 <details>
 <summary>All evidence workflows and technical documentation</summary>
 
@@ -58,6 +63,7 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 **[Pre-register a Pilot Gate →](docs/PILOT_GATE.md)** ·
 **[Plan analyst review capacity (unreleased) →](docs/CAPACITY_PLANNING.md)** ·
 **[Audit unflagged mail (unreleased) →](docs/UNROUTED_AUDIT.md)** ·
+**[Combine audits across offices (unreleased) →](docs/AUDIT_FAMILY.md)** ·
 **[Export federal OSCAL evidence →](docs/FEDERAL_EMAIL_ASSURANCE.md)** ·
 **[Bridge CISA SCuBA evidence →](docs/SCUBA_BRIDGE.md)** ·
 **[Track signed assurance drift →](docs/SCUBA_DRIFT.md)** ·
@@ -86,6 +92,16 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 
 ## Start with your problem
 
+**Think you’ve been scammed? ¿Posible estafa?** You do not need a
+detector score to seek help. Download the [English and Spanish U.S.
+response guide](lurescope/static/response.html) as a raw HTML file and
+open it offline. From this unreleased branch on POSIX, run
+`lurescope response-guide --out help.html` in a trusted directory. Use a
+new file, no symlinks, on a filesystem that supports hard links.
+It has no forms, scripts or uploads.
+Official reporting sites require internet access. This is an independent
+resource, not a government service.
+
 | What you need | Start here |
 |---|---|
 | Explore how a fraud detector responds to message changes | [Open the private browser lab](https://immu4989.github.io/lurescope/) |
@@ -94,6 +110,10 @@ Paste a message. Measure the score. Apply an evasion. Verify whether the defense
 | Recheck the bundled detector on synthetic development cases without API keys | [Private local regression scoring and replay](docs/EXTERNAL_PREDICTIONS.md#score-the-bundled-detector-locally-unreleased) **(unreleased)** |
 | Score an approved request without receiving the assessor's labels | [Offline repeated-trial handoff evaluator](docs/EXTERNAL_PREDICTIONS.md#score-a-label-withheld-trial-request-offline-unreleased) **(unreleased)** |
 | Evaluate an inbox before enabling enforcement | [Shadow Inbox](#shadow-inbox-measure-before-enforcement) |
+| Check missed fraud and legitimate referrals when some cases are unresolved | [Try the offline worksheet](docs/ROUTING_AUDIT.md#try-eight-aggregate-values) or [audit both queues together](docs/ROUTING_AUDIT.md) **(unreleased)** |
+| Compare policies that send different cases to review, even at the same volume | [Check quotas](docs/REFERRAL_SHIFT.md#check-precision-before-the-draw) and [sample only changed referrals](docs/REFERRAL_SHIFT.md) **(unreleased)** |
+| Check whether missing Microsoft Defender matches or labels could reverse a comparison | [Full-cohort offline impact check](docs/MICROSOFT_DEFENDER_OFFLINE.md#5-check-the-effect-of-missing-decisions-unreleased) **(unreleased)** |
+| Check Defender export timing and missing fields before opening mail | [Inspect a CSV and pin it for import](docs/MICROSOFT_DEFENDER_OFFLINE.md#check-the-export-before-opening-mail-unreleased) **(unreleased)** |
 | Check missing, uncertain and conflicting human reviews | [Two-reviewer comparison and private adjudication queue](docs/LABEL_REVIEW.md) **(unreleased)** |
 | Check whether disputed labels could reverse a claimed detector improvement | [Private browser review and independent CLI inspection](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
 | Inspect error-rate changes without treating uncertain class sizes as fixed | [Exact fractions, missing classes and full review coverage](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
@@ -1048,6 +1068,11 @@ Interactive OpenAPI docs are served at `/docs`.
 
 ## Live demo (runs in your browser)
 
+**Before using real data:** check [where the workbench sends content](docs/WORKBENCH_PRIVACY.md).
+The source-branch API interface shows its destination and requires an
+explicit send action. Triage uploads the entire original email; requesting
+a proof sends it again. The browser-only preview keeps the file in the tab.
+
 The [Hugging Face Space](https://huggingface.co/spaces/immu4989/lurescope) runs both
 always-on detectors and all four character attacks client-side: message processing
 stays in the page. The rounded JSON model implements the TF-IDF transform;
@@ -1064,7 +1089,11 @@ deployments are not updated until these changes are reviewed and released.
 
 ## How it relates to LureBench
 
-LureScope reuses [LureBench](https://github.com/immu4989/lurebench)'s detectors and attacks directly (it installs `lurebench` as a dependency), so the served model and the benchmarked model are the same code — they cannot drift. LureBench is where you *measure* detectors across a corpus; LureScope is where you *serve* one, probe it on a single message, and stress it against attacks and defenses interactively.
+LureScope reuses [LureBench](https://github.com/immu4989/lurebench)'s detectors and attacks.
+LureBench measures detectors across a corpus; LureScope serves one and
+evaluates individual messages. The source and public wheels can differ
+even with identical version strings. [Check the exact pair](docs/CANDIDATE_PAIR.md)
+before relying on unreleased features.
 
 ## Responsible use
 

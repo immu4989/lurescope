@@ -1,5 +1,8 @@
 # Releasing LureScope
 
+Before a coordinated release, [compare the candidate wheel pair](CANDIDATE_PAIR.md)
+with the reviewed producer lock. This does not replace the locked CI checks.
+
 Releases are built only from immutable `vMAJOR.MINOR.PATCH` tags whose commit is
 reachable from protected `main`. The release workflow verifies all public version
 metadata, runs `twine check`, attests the wheel and source archive, and attaches

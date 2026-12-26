@@ -29,13 +29,13 @@ from .inbox import INBOX_SUMMARY_SCHEMA, MAX_INBOX_MESSAGES, InboxRun, process_i
 from .integrations import MAX_MANIFEST_BYTES, parse_inbox_manifest
 from .json_limits import strict_json_loads
 from .local_io import read_regular_file
+from .shadow_consistency import INPUT_FORMATS, validate_sources, validate_summary
 from .triage import MAX_EMAIL_BYTES
 
 SHADOW_RUN_SCHEMA = "https://github.com/immu4989/lurescope/spec/shadow-run/v1"
 SHADOW_LABEL_SCHEMA = "https://github.com/immu4989/lurescope/spec/shadow-label/v1"
 SHADOW_REPORT_SCHEMA = "https://github.com/immu4989/lurescope/spec/shadow-report/v1"
 
-INPUT_FORMATS = ("auto", "eml", "maildir", "mbox")
 ANALYST_LABELS = ("fraud", "benign", "uncertain")
 LABEL_REASONS = (
     "confirmed_external",
@@ -432,6 +432,7 @@ def parse_shadow_run(payload: bytes) -> Dict[str, Any]:
             for value in counts.values()
         ) or sum(counts.values()) != expected_total:
             raise ValueError(f"shadow-run.json {key} is inconsistent")
+    validate_sources(record)
     expected_files = {
         "manifest": "manifest.jsonl",
         "labels": "analyst-labels.jsonl",
@@ -483,7 +484,9 @@ def _validate_bound_manifest(entries, manifest_bytes, summary_bytes, run):
     ):
         raise ValueError("summary.json is not an inbox summary v1")
     expected_digest = hashlib.sha256(manifest_bytes).hexdigest()
-    if not secrets.compare_digest(str(summary.get("manifest_sha256", "")), expected_digest):
+    digest = summary["manifest_sha256"]
+    if (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)
+            or not secrets.compare_digest(digest, expected_digest)):
         raise ValueError("manifest.jsonl no longer matches its summary digest")
     processed_count = sum(entry["status"] == "processed" for entry in entries)
     failed_count = len(entries) - processed_count
@@ -499,6 +502,7 @@ def _validate_bound_manifest(entries, manifest_bytes, summary_bytes, run):
         or summary.get("failed_count") != failed_count
     ):
         raise ValueError("Shadow Inbox run, manifest, and summary counts are inconsistent")
+    validate_summary(entries, summary)
     return entries
 
 

@@ -8,6 +8,10 @@ possible fraud. The upper limit covers the **whole frozen low-tier queue**,
 including the sample. It is not recall, a prediction for future mail, or a
 pass for [Pilot Gate](PILOT_GATE.md).
 
+If the question is how many fraud cases reached review or how many legitimate
+cases were referred, use the separate [two-queue assessment](ROUTING_AUDIT.md).
+It requires additional evidence about the referred population.
+
 ## Try it without mail
 
 Use matching source builds. The [installed producer diagnostic](PRODUCER_COMPATIBILITY.md)
@@ -166,7 +170,9 @@ uniform draws from this same population, coverage is at least the nominal
 level **if cleared cases truly are benign**. This is not a probability about
 this particular answer. No assumption that missing reviews occur at random
 is needed, but a wrong clearance can invalidate the bound. Separate audits
-do not imply a joint guarantee. For monitoring a stream over time, review
+do not imply a joint guarantee. To cover multiple disjoint offices, follow
+[the family audit procedure](AUDIT_FAMILY.md) **before any draws**.
+For monitoring a stream over time, review
 [the distinct anytime monitoring protocol](ANYTIME_MONITORING.md).
 
 ## 5. Check the math without disclosing the draw

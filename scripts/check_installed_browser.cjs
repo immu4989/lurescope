@@ -3,6 +3,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 if (process.argv.length !== 3) throw new Error("Usage: node check_installed_browser.cjs INSTALLED_ROOT");
 const root = fs.realpathSync(process.argv[2]);
@@ -11,6 +12,33 @@ const cwd = fs.realpathSync(process.cwd());
 if (cwd === checkout || cwd.startsWith(checkout + path.sep)) throw new Error("Run outside the source checkout");
 if (root === checkout || root.startsWith(checkout + path.sep)) throw new Error("Use an isolated installation");
 const assets = path.join(root, "lurescope/static");
+const guideBytes = fs.readFileSync(path.join(assets, "response.html"));
+assert.ok(guideBytes.equals(fs.readFileSync(path.join(checkout, "lurescope/static/response.html"))),
+  "Installed response guide differs from the checkout");
+const guide = guideBytes.toString("utf8");
+const lab = fs.readFileSync(path.join(assets, "index.html"), "utf8");
+for (const anchor of ["english", "espanol"]) {
+  assert.match(lab, new RegExp(`<a\\b[^>]*\\shref=["']static/response\\.html#${anchor}["']`),
+    `Missing lab link to response guide #${anchor}`);
+  assert.match(guide, new RegExp(`<[a-z][^>]*\\sid=["']${anchor}["']`),
+    `Missing response guide target #${anchor}`);
+}
+
+const worksheet = fs.readFileSync(path.join(assets, "referrals.html"));
+assert.ok(worksheet.equals(fs.readFileSync(path.join(checkout, "lurescope/static/referrals.html"))),
+  "Installed referral worksheet differs from the checkout");
+assert.match(lab, /<a\b[^>]*\shref=["']static\/referrals\.html["']/, "Missing lab link to referral worksheet");
+const core = worksheet.toString("utf8").match(/<script id="referralCore">([\s\S]*?)<\/script>/);
+assert.ok(core, "Missing referral worksheet core");
+const context = vm.createContext({});
+vm.runInContext(core[1], context, {filename: "referrals.html#referralCore"});
+const {rates} = vm.runInContext(`routingBounds({
+  population: 900, sample: 50, confirmed: 0, unresolved: 0,
+  routed_fraud: 18, routed_benign: 72, routed_unresolved: 10, confidence_bps: 9500
+})`, context);
+assert.deepEqual({...rates.recall.low}, {numerator: 9, denominator: 34});
+assert.deepEqual({...rates.false_positive_rate.high}, {numerator: 41, denominator: 466});
+
 const model = JSON.parse(fs.readFileSync(path.join(assets, "model.json"), "utf8"));
 const engine = require(path.join(assets, "browser-engine.js"));
 engine.setModel(model);
@@ -284,4 +312,4 @@ assert.equal(proofSummary.signature.authenticated, false);
 assert.ok(proofSummary.warnings.some(w => w.includes("lurescope verify")));
 proofClaim.predicate.assessment.risk_tier = "low";
 assert.throws(() => evidence.summarizeArtifact(proofClaim), /Invalid LureProof display claims/);
-console.log("PASS installed browser model, assets, bounded reference/evidence views and unverified risk claims");
+console.log("PASS installed browser model, assets, referral worksheet, bounded reference/evidence views and unverified risk claims");

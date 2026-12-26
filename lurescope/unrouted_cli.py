@@ -1,4 +1,4 @@
-"""Audit processed low-risk cases in one fixed Shadow bundle, not future mail or recall."""
+"""Audit processed unique cases and routing in one fixed Shadow bundle, not future mail."""
 
 from __future__ import annotations
 
@@ -7,6 +7,8 @@ import json
 import re
 import sys
 from pathlib import Path
+
+_RECORD_COMMANDS = ("record", "record-routed")
 
 
 class _PrivateParser(argparse.ArgumentParser):
@@ -47,6 +49,12 @@ def _path(value: str) -> Path:
     return Path(value)
 
 
+def _pinned_report(cmd: argparse.ArgumentParser) -> None:
+    cmd.add_argument("--report", type=_path, action=_Once, required=True)
+    cmd.add_argument("--expected-report-sha256", type=_pin, action=_Once, required=True,
+                     metavar="HEX", help="independently retained digest of the report")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = _PrivateParser(
         prog="lurescope audit-unrouted", description=__doc__, allow_abbrev=False
@@ -57,9 +65,7 @@ def _parser() -> argparse.ArgumentParser:
         help="check a private aggregate report without sources or LureBench",
         description="Check reported arithmetic only. Does not verify sources or randomness.",
     )
-    inspect.add_argument("--report", type=_path, action=_Once, required=True)
-    inspect.add_argument("--expected-report-sha256", type=_pin, action=_Once, required=True,
-                         metavar="HEX", help="independently retained digest of the report")
+    _pinned_report(inspect)
     inspect.add_argument("--max-total", type=_count(1000, 0), action=_Once,
                          help="stress-test this count target against mistaken clearances")
     for name, description in (
@@ -67,13 +73,29 @@ def _parser() -> argparse.ArgumentParser:
         ("draw", "sample without replacement from the pinned plan"),
         ("verify-draw", "replay the pinned draw without writing"),
         ("record", "save reviews to a new log; stdin and stderr must be private terminals"),
+        ("record-routed", "log outcomes for all high and review cases on private terminals"),
         ("report", "bound the total, counting uncertain and missing reviews as possible fraud"),
         ("verify", "replay the retained report without writing"),
+        ("routing", "assess routing from the pinned report and routed log without writing"),
     ):
         cmd = commands.add_parser(
             name, help=description, description=description, allow_abbrev=False
         )
         cmd.add_argument("bundle", type=_path, metavar="BUNDLE")
+        if name == "routing":
+            # The approved report already pins the plan, draw and sample log.
+            for option in ("--plan", "--draw", "--labels"):
+                cmd.add_argument(option, type=_path, action=_Once, required=True)
+            _pinned_report(cmd)
+            cmd.add_argument(
+                "--routed-labels", type=_path, action=_Once, required=True,
+                help="dedicated private Shadow analyst JSONL log for routed cases (0600)",
+            )
+            cmd.add_argument(
+                "--expected-routed-labels-sha256", type=_pin, action=_Once, required=True,
+                metavar="HEX", help="separately retained digest of the approved routed log",
+            )
+            continue
         if name == "plan":
             cmd.add_argument("--sample", type=_count(1000), action=_Once, required=True)
             cmd.add_argument(
@@ -89,12 +111,12 @@ def _parser() -> argparse.ArgumentParser:
             cmd.add_argument(
                 "--expected-plan-sha256", type=_pin, action=_Once, required=True, metavar="HEX"
             )
-        if name in {"verify-draw", "record", "report", "verify"}:
+        if name in {"verify-draw", *_RECORD_COMMANDS, "report", "verify"}:
             cmd.add_argument("--draw", type=_path, action=_Once, required=True)
             cmd.add_argument(
                 "--expected-draw-sha256", type=_pin, action=_Once, required=True, metavar="HEX"
             )
-        if name == "record":
+        if name in _RECORD_COMMANDS:
             cmd.add_argument(
                 "--previous", type=_path, action=_Once, metavar="OLDLOG",
                 help="resume a private log with its retained digest",
@@ -129,6 +151,12 @@ def _run(args: argparse.Namespace) -> dict:
 
     from . import unrouted
 
+    if args.command == "routing":
+        return unrouted.routing(
+            args.bundle, args.plan, args.draw, args.labels, args.report, args.routed_labels,
+            expected_report_sha256=args.expected_report_sha256,
+            expected_routed_labels_sha256=args.expected_routed_labels_sha256,
+        )
     if args.command == "plan":
         return unrouted.plan(
             args.bundle, args.out, sample=args.sample, protocol_sha256=args.protocol_sha256,
@@ -144,10 +172,12 @@ def _run(args: argparse.Namespace) -> dict:
     }
     if args.command == "verify-draw":
         return unrouted.verify_draw(args.bundle, args.plan, args.draw, **pins)
-    if args.command == "record":
+    if args.command in _RECORD_COMMANDS:
+        options = {"routed": True} if args.command == "record-routed" else {}
         return unrouted.record(
             args.bundle, args.plan, args.draw, args.out, **pins,
             previous=args.previous, expected_previous_sha256=args.expected_previous_sha256,
+            **options,
         )
     operation = unrouted.report if args.command == "report" else unrouted.verify
     return operation(args.bundle, args.plan, args.draw, args.labels, args.out,
@@ -157,7 +187,7 @@ def _run(args: argparse.Namespace) -> dict:
 def main(argv=None) -> int:
     try:
         args = _parser().parse_args(argv)
-        if args.command == "record" and (
+        if args.command in _RECORD_COMMANDS and (
             (args.previous is None) != (args.expected_previous_sha256 is None)
         ):
             raise ValueError("incomplete resume options")
@@ -169,8 +199,11 @@ def main(argv=None) -> int:
         print(json.dumps(receipt, sort_keys=True, allow_nan=False))
         return 0
     except ImportError:
-        print("! Paired LureBench finite_audit support unavailable; check PYTHONPATH.",
-              file=sys.stderr)
+        if args.command in {"record-routed", "routing"}:
+            print("! Local audit support unavailable.", file=sys.stderr)
+        else:
+            print("! Paired LureBench finite_audit support unavailable; check PYTHONPATH.",
+                  file=sys.stderr)
     except (EOFError, KeyboardInterrupt):
         print("! Audit interrupted.", file=sys.stderr)
     except Exception:

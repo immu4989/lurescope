@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Referral audit worksheet · LureScope</title>
+<style>
+:root{font:100%/1.55 system-ui,sans-serif;color:#122e32;background:#f4f4ec;--ink:#093939;--line:#b3c5bb}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{max-width:70rem;margin:auto;padding:clamp(.9rem,4vw,3rem)}
+header,footer{border-top:2px solid var(--ink);padding-block:1rem}
+header p:first-child,legend,h2{font-weight:750;color:#145855}
+h1{font:500 clamp(2.1rem,5vw,4rem)/1.06 Georgia,serif;letter-spacing:-.035em;margin:.5rem 0;color:var(--ink)}
+p{margin:.5rem 0;max-width:75ch}
+main{margin:1rem 0 2rem}
+.grid{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,24rem),1fr))}
+fieldset,#results{min-width:0;margin:0;background:#fffef9;border:1px solid var(--line);padding:clamp(.95rem,2.5vw,1.8rem);border-radius:.6rem}
+legend{background:var(--ink);color:white;border-radius:.25rem;padding:.35rem .8rem}
+label,dl>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.35rem 1rem;border-top:1px solid var(--line);padding-block:.65rem}
+input,button{font:inherit;color:inherit;min-height:2.85rem;background:white;border:1px solid #537670;border-radius:.3rem;padding:.45rem .8rem}
+input{width:7rem;max-width:100%;font-variant-numeric:tabular-nums}
+button{cursor:pointer;font-weight:650}
+button:hover{background:#daeae0}
+#calculate{background:#08554b;color:white}
+#calculate:hover{background:#073b34}
+:focus-visible{outline:3px solid #154fb4;outline-offset:3px}
+.actions{display:flex;gap:.75rem;flex-wrap:wrap;margin-block:1rem}
+#error,noscript{color:#96270b;font-weight:700}
+#status{font-weight:600}
+h2{margin:0;font-size:1.3rem}
+dd{margin:0;font:600 1.1rem/1.45 ui-monospace,monospace;overflow-wrap:anywhere}
+@media print{body{padding:0;background:white}.actions{display:none}fieldset,#results{break-inside:avoid}legend{color:#000;background:none}}
+</style>
+</head>
+<body>
+<header>
+  <p>LureScope &nbsp;/&nbsp; Offline worksheet</p>
+  <h1>What could your queue miss?</h1>
+  <p>Estimate a range for missed fraud and count legitimate cases sent for review.
+  Use only aggregate counts. This page does not transmit or save entries.
+  Counts can still be sensitive: use a trusted device and protect any printouts.</p>
+</header>
+<main>
+  <h2>Before you start</h2>
+  <p>Use one fixed period. Include every case exactly once in one of two disjoint groups:
+  unflagged or referred. Freeze the routing decisions and choose the sample size before
+  drawing uniformly at random without replacement from the unflagged group.
+  Include <strong>all</strong> referrals, even if nobody reviewed them.</p>
+  <p>Count missing, pending or disputed decisions as unresolved. The rest must be
+  correctly classified as fraud or legitimate. Do not use this for handpicked examples,
+  unequal sampling rates or repeated checks until a target is met.</p>
+  <noscript>Calculation requires JavaScript with exact integer support in a trusted browser.</noscript>
+  <div class="actions">
+    <button id="example" type="button">Try synthetic counts (replaces entries)</button>
+  </div>
+  <div class="grid">
+    <fieldset>
+      <legend>01 / Unflagged cases</legend>
+      <p>Enter whole numbers. The population includes the sample; remaining sampled cases are legitimate.</p>
+      <label for="population">Population (1–1,000)<input id="population" type="text" inputmode="numeric" autocomplete="off"></label>
+      <label for="sample">Sample size (at least 1)<input id="sample" type="text" inputmode="numeric" autocomplete="off"></label>
+      <label for="confirmed">Confirmed fraud in sample<input id="confirmed" type="text" inputmode="numeric" autocomplete="off"></label>
+      <label for="unresolved">Unresolved in sample<input id="unresolved" type="text" inputmode="numeric" autocomplete="off"></label>
+    </fieldset>
+    <fieldset>
+      <legend>02 / All referrals</legend>
+      <p>These three counts must cover the entire referred group (0–1,000 total).</p>
+      <label for="routed_fraud">Confirmed fraud<input id="routed_fraud" type="text" inputmode="numeric" autocomplete="off"></label>
+      <label for="routed_benign">Confirmed legitimate<input id="routed_benign" type="text" inputmode="numeric" autocomplete="off"></label>
+      <label for="routed_unresolved">Unresolved referrals<input id="routed_unresolved" type="text" inputmode="numeric" autocomplete="off"></label>
+    </fieldset>
+  </div>
+  <p>Set the one-sided confidence level before sampling. One basis point is 0.01%; enter 9500 for 95%.
+  Use plain digits without separators or leading zeros. Enter 0 for zero.</p>
+  <label for="confidence_bps">Confidence in basis points (1–9,999)<input id="confidence_bps" type="text" inputmode="numeric" autocomplete="off"></label>
+  <div class="actions">
+    <button id="calculate" type="button">Calculate ranges</button>
+    <button id="clear" type="button">Clear all</button>
+  </div>
+  <p id="error" role="alert"></p>
+  <p id="status" role="status"></p>
+  <section id="results" hidden aria-labelledby="heading">
+    <h2 id="heading" tabindex="-1">Ranges for this period</h2>
+    <dl>
+      <div><dt>Missed fraud · unflagged</dt><dd id="missed"></dd></div>
+      <div><dt>Legitimate cases referred</dt><dd id="referred"></dd></div>
+      <div><dt>Recall · share of fraud referred</dt><dd id="recall"></dd></div>
+      <div><dt>False positive rate · share of legitimate cases referred</dt><dd id="false_positive_rate"></dd></div>
+      <div><dt>Precision · share of referrals that are fraud</dt><dd id="precision"></dd></div>
+    </dl>
+    <p>Fractions are exact; percentages are rounded. A rate is undefined when its denominator is zero.
+    When that is possible, the range covers only the cases where the rate exists.
+    Endpoints for different rates need not occur together.</p>
+  </section>
+</main>
+<footer>
+  <h2>What the confidence level means</h2>
+  <p>The lower count of missed fraud is the number confirmed in the sample.
+  The upper count treats every unresolved sample case as possible fraud.
+  Under repeated random draws using this design, the exact hypergeometric upper
+  bound covers the true count at least as often as the confidence level specifies.</p>
+  <p>The worksheet also allows unresolved referrals to be either fraud or legitimate.
+  These are not forecasts, proof of loss prevention, or approval to deploy a system.</p>
+</footer>
+<script id="referralCore">
+"use strict";
+function routingBounds(input) {
+  const fields = ["population", "sample", "confirmed", "unresolved", "routed_fraud",
+    "routed_benign", "routed_unresolved", "confidence_bps"];
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.prototype.toString.call(input) !== "[object Object]" ||
+      Reflect.ownKeys(input).length !== fields.length ||
+      !fields.every(k => Number.isSafeInteger(Object.getOwnPropertyDescriptor(input, k)?.value) &&
+        input[k] >= 0 && input[k] <= 9999)) {
+    throw new Error("Enter a nonnegative whole number in each field.");
+  }
+  const {population: n, sample: s, confirmed, unresolved, routed_fraud: fraud,
+    routed_benign: benign, routed_unresolved: unknown, confidence_bps: confidence} = input;
+  const total = fraud + benign + unknown, possible = confirmed + unresolved;
+  function invalid(field, message) {
+    throw Object.assign(new Error(message), {field});
+  }
+  if (n < 1 || n > 1000) invalid("population", "The unflagged population must be 1–1,000.");
+  if (s < 1 || s > n) invalid("sample", "Sample size must be 1 through the unflagged population.");
+  if (possible > s) invalid(confirmed > s ? "confirmed" : "unresolved",
+    "Confirmed plus unresolved cannot exceed the sample size.");
+  if (total > 1000) invalid(fraud > 1000 ? "routed_fraud" :
+    fraud + benign > 1000 ? "routed_benign" : "routed_unresolved",
+    "The three referral counts must sum to at most 1,000.");
+  if (!confidence) invalid("confidence_bps", "Confidence must be 1–9,999 basis points.");
+
+  // For k fraud cases count placements in s sampled and n-s unsampled slots.
+  // Each row is exact. No floating-point comparisons at the discrete cutoff.
+  function row(m) {
+    const counts = [1n];
+    for (let j = 1; j <= m; j++) counts.push(counts[j - 1] * BigInt(m - j + 1) / BigInt(j));
+    return counts;
+  }
+  const all = row(n), inside = row(s), outside = row(n - s);
+  function retained(k) {
+    let ways = 0n;
+    for (let j = Math.max(0, k - (n - s)); j <= Math.min(k, possible); j++) {
+      ways += inside[j] * outside[k - j];
+    }
+    return ways * 10000n > BigInt(10000 - confidence) * all[k];
+  }
+  let upper = possible, end = n - s + possible;
+  while (upper < end) {
+    const k = Math.ceil((upper + end) / 2);
+    if (retained(k)) upper = k;
+    else end = k - 1;
+  }
+
+  const interval = (low, high) => ({low, high});
+  const tp = interval(fraud, fraud + unknown), fp = interval(benign, benign + unknown);
+  const fn = interval(confirmed, upper), tn = interval(n - upper, n - confirmed);
+  function fraction(x, y) {
+    if (y === 0) return null;
+    let a = x, b = y;
+    while (b) [a, b] = [b, a % b];
+    return {numerator: x / a, denominator: y / a};
+  }
+  function rate(x, y) {
+    // At (0,0) the ratio does not exist. If an extreme is undefined,
+    // the other extreme gives the only defined value, if there is one.
+    const low = fraction(x.low, x.low + y.high);
+    const high = fraction(x.high, x.high + y.low);
+    return {low: low || high, high: high || low, undefined_possible: x.low + y.low === 0};
+  }
+  return {
+    schema: "lurebench-routing-bounds-v1",
+    bound: {schema: "lurebench-finite-audit-v1", population: n, sample: s, confirmed,
+      unresolved, cleared: s - possible, possible, confidence_bps: confidence,
+      upper_total: upper, upper_fraction: {numerator: upper, denominator: n}},
+    processed: n + total, routed: {fraud, benign, unresolved: unknown},
+    counts: {tp, fp, fn, tn},
+    rates: {recall: rate(tp, fn), false_positive_rate: rate(fp, tn),
+      precision: {low: fraction(tp.low, total), high: fraction(tp.high, total),
+        undefined_possible: total === 0}}
+  };
+}
+</script>
+<script id="referralUI">
+"use strict";
+(() => {
+  const get = id => document.getElementById(id);
+  const example = {population: 900, sample: 50, confirmed: 0, unresolved: 0,
+    routed_fraud: 18, routed_benign: 72, routed_unresolved: 10, confidence_bps: 9500};
+  const keys = Object.keys(example);
+  const rates = ["recall", "false_positive_rate", "precision"];
+  const count = pair => pair.low + " to " + pair.high;
+  const fraction = value => value.numerator + "/" + value.denominator +
+    " (" + (100 * value.numerator / value.denominator).toFixed(2) + "%)";
+  function rate(pair) {
+    if (!pair.low) return "undefined";
+    return fraction(pair.low) + " to " + fraction(pair.high) +
+      (pair.undefined_possible ? " (or undefined)" : "");
+  }
+  function invalidate() {
+    get("results").hidden = true;
+    for (const id of ["missed", "referred", ...rates]) get(id).textContent = "";
+    get("error").textContent = "";
+    get("status").textContent = "";
+  }
+  let synthetic = false;
+  function edited() {
+    synthetic = false;
+    invalidate();
+  }
+  function calculate() {
+    invalidate();
+    const input = {};
+    for (const id of keys) {
+      const value = get(id).value;
+      if (!/^(?:0|[1-9][0-9]{0,3})$/.test(value)) {
+        get("error").textContent = "Use 1 to 4 plain digits in each field, with no leading zeros.";
+        get(id).focus();
+        return;
+      }
+      input[id] = Number(value);
+    }
+    let result;
+    try {
+      result = routingBounds(input);
+    } catch (error) {
+      get("error").textContent = error.message;
+      if (keys.includes(error.field)) get(error.field).focus();
+      return;
+    }
+    get("missed").textContent = count(result.counts.fn);
+    get("referred").textContent = count(result.counts.fp);
+    for (const id of rates) get(id).textContent = rate(result.rates[id]);
+    get("results").hidden = false;
+    get("status").textContent = (synthetic ? "Synthetic example. " : "") +
+      "Ranges calculated for " + result.processed + " cases at " +
+      (input.confidence_bps / 100).toFixed(2) + "% confidence.";
+    get("heading").focus();
+  }
+  for (const id of keys) {
+    get(id).addEventListener("input", edited);
+    get(id).addEventListener("change", edited);
+  }
+  get("calculate").addEventListener("click", calculate);
+  get("example").addEventListener("click", () => {
+    for (const id of keys) get(id).value = String(example[id]);
+    synthetic = true;
+    calculate();
+  });
+  get("clear").addEventListener("click", () => {
+    edited();
+    for (const id of keys) get(id).value = "";
+    get("status").textContent = "All entries and results cleared.";
+    get("population").focus();
+  });
+})();
+</script>
+</body>
+</html>

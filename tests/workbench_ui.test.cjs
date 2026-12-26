@@ -3,52 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
-  return {promise, resolve, reject};
-}
-const tick = () => new Promise(resolve => setImmediate(resolve));
-
-function mount(evidence = {parseArtifact: raw => JSON.parse(raw)}) {
-  const html = fs.readFileSync(path.join(__dirname, '../lurescope/static/index.html'), 'utf8');
-  const nodes = new Map();
-  for (const match of html.matchAll(/id="([^"]+)"/g)) nodes.set(match[1], {
-    value: '', textContent: '', innerHTML: '', style: {}, disabled: false, listeners: {},
-    addEventListener(name, callback) { this.listeners[name] = callback; },
-  });
-  nodes.get('text').value = 'synthetic current message';
-  nodes.get('detector').value = 'heuristic-v0';
-  const requests = [], downloads = [];
-  const context = vm.createContext({URLSearchParams, Blob, TextDecoder, btoa,
-    URL: {createObjectURL: () => 'blob:synthetic', revokeObjectURL() {}},
-    window: {location: {search: '', hostname: 'localhost', protocol: 'http:'},
-      LureScopeEvidence: evidence},
-    document: {
-      getElementById(id) { assert.ok(nodes.has(id), `unknown DOM ID: ${id}`); return nodes.get(id); },
-      querySelectorAll() { return []; },
-      body: {appendChild() {}},
-      createElement() { return {click() { downloads.push(this.download); }, remove() {}}; },
-    },
-    fetch(route, options) {
-      const pending = deferred();
-      if (route !== 'capabilities') requests.push({route, options, ...pending,
-        respond(data) { pending.resolve({ok: true, json: async () => data}); }});
-      return pending.promise; // Initialization intentionally remains pending.
-    },
-  });
-  const script = html.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
-  vm.runInContext(script, context);
-  vm.runInContext('engineReady = true', context);
-  return {nodes, requests, downloads, context, run: code => vm.runInContext(code, context)};
-}
-
-const score = probability => ({fraud_probability: probability, threshold: .5,
-  label: probability >= .5 ? 'fraud' : 'benign', detector: 'heuristic-v0', signals: []});
-const triage = subject => ({risk_tier: 'low', subject, from_address: 'synthetic@example.test',
-  content_probability: .1, threshold: .5, evidence: [], recommended_action: 'Normal controls'});
+const {mount, score, triage, tick, deferred} = require('./workbench_fixture.cjs');
 
 test('real uncertainty intake renders grouped intervals and the correct replay guidance without requests', async () => {
   const ui = mount(require('../lurescope/static/evidence-explorer.js'));
@@ -331,7 +286,7 @@ test('proof download remains bound to the triaged email and detector', async () 
   assert.equal(JSON.parse(ui.requests[1].options.body).detector, 'heuristic-v0');
   ui.requests[1].respond({schema_version: 1});
   await proof;
-  assert.deepEqual(ui.downloads, ['reviewed.lureproof.json']);
+  assert.deepEqual(ui.downloads, ['lurescope.lureproof.json']);
 });
 
 test('API file intake and proof use exact original bytes, including invalid UTF-8', async () => {

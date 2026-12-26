@@ -66,6 +66,19 @@ def check_endpoint(population, sample, possible, confidence_bps, upper):
         raise ValueError("reported total is not the exact upper endpoint")
 
 
+def _endpoint(population, sample, possible, confidence, low):
+    """Find a discrete endpoint starting at a known retained total."""
+    high = population - sample + possible
+    while low < high:
+        mid = (low + high + 1) // 2
+        if _retained(population, sample, possible, confidence, mid):
+            low = mid
+        else:
+            high = mid - 1
+    check_endpoint(population, sample, possible, confidence, low)
+    return low
+
+
 def _margin(bound, cap):
     """Independently find the first over-cap scenario for a validated bound."""
     population, sample = bound["population"], bound["sample"]
@@ -88,15 +101,7 @@ def _margin(bound, cap):
         first = max(0, j - bound["possible"])
         last = first - 1 if first else None
         possible = bound["possible"] + first
-        low, high = k, population
-        while low < high:
-            mid = (low + high + 1) // 2
-            if _retained(population, sample, possible, confidence, mid):
-                low = mid
-            else:
-                high = mid - 1
-        at_first = low
-        check_endpoint(population, sample, possible, confidence, at_first)
+        at_first = _endpoint(population, sample, possible, confidence, k)
     return {
         "max_total": cap, "last_within": last, "first_exceeding": first,
         "upper_at_first_exceeding": at_first,

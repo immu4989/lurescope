@@ -1461,6 +1461,140 @@ No production mail, external model, real reviewer or deployment was involved.
 These tests cannot establish that an operator drew once, used a complete frame,
 kept the authoritative pins or correctly cleared the cases.
 
+## Disjoint office audits and candidate pairs — 25–26 December 2026
+
+- The full paired run passed 7,065 tests after the [family workflow](AUDIT_FAMILY.md)
+  and **7,152** after the separate pre-draw capacity check (13 skips, 16
+  warnings each). Installer and profile checks were enabled. Before the
+  pair checker was added, focused extracted-source runs passed 670 tests
+  with one skip on each of Python 3.11–3.13. Model-framework-blocked installed
+  checks also passed on those three interpreters.
+- Synthetic audits covered a witnessed-design simulation, separate logs,
+  duplicate and reordered reports, changed pins, altered counts and read-only
+  replay. The coordinator does not verify real-world disjointness, source
+  integrity, randomness or the truth of the adjudications. The staffing
+  projection is conditional and does not certify optimality.
+- The [candidate pair](CANDIDATE_PAIR.md) checks added 99 passing tests
+  and 43 subtests, including isolation, no-import failures and lock mismatches.
+  These passed on Python 3.11–3.13. The combined extracted-source audit,
+  pair and documentation run on 3.12 passed 769 tests and 43 subtests
+  with one skip. These are focused runs, not a new full-suite count.
+- Pinned builds passed. Before this entry all 35 changed files matched the
+  source archive; 331 checked consumer files matched the wheel. On all three
+  interpreters the installed pair matched both candidate wheels, the optional
+  v5 probe was supported, and the command **exited 1** because the reviewed
+  producer differed from the public wheel in the lockfile. This is expected,
+  not release readiness. No lock changes, publishing or deployment occurred.
+
+## Referral replay and workbench privacy — 26 December 2026
+
+- The full paired run with [referral replay](ROUTING_AUDIT.md) passed
+  **7,377 tests and 43 subtests**, with 13 skips and 16 warnings. Dedicated
+  logs, altered evidence, wrong-queue IDs, zero referrals and conditional
+  denominators were checked. This is not a measure of detector performance.
+- An initial source archive differed from the working copy of one demo
+  test edited during the build. The subsequent pinned workbench build
+  matched all 57 changed files before this entry, including the final demo
+  test. Its installed tree matched 332 wheel files. Model-blocked and
+  browser installation checks passed. The extracted-source focused suite
+  passed 880 tests and 43 subtests, with one skip.
+- The [privacy controls](WORKBENCH_PRIVACY.md) passed 45 workbench tests
+  within 240 passing Node tests. A browser with the installed static assets
+  and a synthetic loopback API showed no score on sample selection or
+  detector change, exactly one request on explicit submission and an empty
+  input after clearing. Page width matched the 1,280 and 360 pixel viewports.
+  These checks do not test third-party retention, hosted deployments,
+  accessibility conformance or erasure of previously transmitted content.
+
+## Bilingual response guide — 26 December 2026
+
+- The [U.S. response guide](../lurescope/static/response.html) is an
+  independent reference, not an incident intake form. Tests checked
+  English/Spanish sections, fragment destinations, print rules, passive
+  markup, CSP, referrer policy and the explicit list of external links.
+  Markup checks do not prove accessibility or ongoing external availability.
+- Before this entry the pinned archive matched 66 changed files including
+  all 39 browser reproduction inputs. The installed tree matched 334 wheel
+  files. Copying from that installation under Python 3.11 with site packages
+  disabled produced the identical 9,669-byte file. The installed browser
+  check passed; 240 Node tests and 946 focused Python tests (one skipped,
+  43 passing subtests) passed from the extracted archive.
+
+## Standalone referral worksheet
+
+- At the worksheet checkpoint 7,438 Python tests and 43 subtests passed,
+  with 13 skips and 16 warnings. The worksheet parity suite matched
+  2,475 deterministic inputs against both local Python calculations.
+  Separate Node tests exercise exact tails, undefined rates, example
+  provenance, focus handling, clearing and stale results in a DOM double.
+- Before this entry 72 changed files matched the archive, 44 browser
+  inputs passed the exact-byte gate and 335 installed files matched the
+  wheel. The installed browser smoke passed. Extracted source passed
+  252 Node tests and 976 focused Python tests with one skip, one warning
+  and 43 passing subtests. Not an assistive-technology or deployment audit.
+
+## Paired referral changes
+
+- [The mixed worklist](REFERRAL_SHIFT.md) retained the same 20 synthetic
+  case tokens as reviews reduced the fraud referral change from −10…10 to
+  4…6. Tests checked quotas, pinned inputs, disputed and absent reviews,
+  wrong memberships, CLI error redaction and 7,605 paired producer cases.
+  Neither the pins nor the tests can establish an honest field draw.
+- Before this entry 81 changed files matched the source archive, 338
+  installed files matched the wheel, and installed browser and Python
+  checks passed. From extracted sources, 1,107 focused tests and 43
+  subtests passed, with one skip and one warning.
+
+## Checking paired quotas before drawing
+
+- The independent [precision check](REFERRAL_SHIFT.md) matched the
+  planner for 100 changed referrals per direction and a reserve of two
+  each: quotas of 63 each give worst width 40, while 60 each give 44.
+  Precision is a design property, not evidence that a model improves.
+- Before this entry 84 changed files matched the source distribution,
+  339 installed files matched the wheel and installed checks passed.
+  The extracted source passed 204 targeted Python tests and 252 Node
+  tests. All three interpreter probes still refused release parity
+  with the different public wheel.
+
+## Searchable command guide
+
+- At the first guide checkpoint 7,684 tests and 43 subtests passed with
+  13 skips and 16 warnings. After expanding searches, the pinned archive
+  included all 88 local changes at build time, 341 installed files matched
+  the wheel and installed checks passed. Extracted sources passed 1,224
+  focused tests (one skip, one warning, 43 subtests) and 252 Node tests.
+- The index covers all 45 explicit dispatches; bare invocation retains the
+  API server defaults. Guarded searches did not start the server. Listing
+  commands does not check their individual dependencies or suitability.
+
+## Full-cohort Defender comparison
+
+- The first [full-cohort impact](MICROSOFT_DEFENDER_OFFLINE.md) checkpoint
+  passed 7,898 tests and 43 subtests (13 skips, 16 warnings). Extracted
+  sources passed 1,441 focused tests and 43 subtests with one skip and
+  one warning. All 100 local changes at build time matched the archive;
+  343 installed files matched the wheel and the installed checks passed.
+- Complete enumeration covered the 27 single-message patterns and all
+  ordered pairs. In the synthetic demo one of three messages was unmatched
+  and remained in both comparisons. These are logical count ranges, not
+  field accuracy estimates or a comparison of live Microsoft policies.
+- A subsequent 306-test check covered new Shadow consistency cases,
+  late evidence changes, timestamps, quoting and blank case records. The
+  read checks cannot detect all substitutions or provide an atomic snapshot.
+
+## Offline Defender intake
+
+- The preflight checkpoint passed 8,094 tests and 43 subtests (13 skips,
+  16 warnings). This full run started before the final incremental reader
+  changes. Preflight counts event rows, not unique messages.
+- A synthetic in-memory comparison used 100,000 rows in 20 repeating
+  patterns with a UTF-8 BOM, quoted multiline fields and a 500-character
+  subject suffix (55.66 MiB). Counts and the exact input digest matched.
+  Observed process peak RSS fell from 363.2 to 85.9 MiB on this host.
+  This includes the interpreter and generated bytes, excludes disk reads,
+  mailbox matching and scoring, and is not a portable memory guarantee.
+
 ## Remaining external work
 
 Independent external pilot validation and coordinated producer/consumer release

@@ -14,6 +14,18 @@ Unicode scalars, and excessive structure. JSONL records are separated by LF;
 Unicode line separators inside valid JSON strings remain content. Schema versions
 and summary counts cannot be coerced from booleans or floats. Empty or absent
 analyst-label logs remain valid **unlabeled** evidence, not successful review.
+The unreleased replay checks also compare the per-source unique counts to
+the original counts, require contiguous input indices, and reconcile risk
+tiers, detector names, requested thresholds and signing metadata with the
+manifest. A null requested threshold is different from an explicit 0.5:
+the default or a validated policy may have supplied it. The checks read
+the historical claims, not today's policy configuration. They do not
+authenticate proof files, model weights or signatures. If older evidence
+fails, investigate the producer and original export instead of rewriting
+metadata to pass. In particular, historical policy identifiers containing
+ASCII control characters (including tabs) no longer pass this replay check.
+Preserve the original files; review them with the original approved tools
+in isolation if historical compatibility is required.
 See [Pilot Gate's evidence boundaries](PILOT_GATE.md#evidence-admission-and-replay-boundaries)
 for filesystem assumptions and limits; these checks do not authenticate a bundle.
 

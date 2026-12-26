@@ -2,6 +2,70 @@
 
 ## Unreleased
 
+- Defender preflight and import now decode the bounded CSV incrementally.
+  Both reject records over 512 columns or 4,194,304 characters, including
+  quotes, separators and line endings.
+
+- `defender preflight` checks event rows for dependence on latest delivery fields,
+  missing original fields and the historical Junk location mismatch.
+  `defender import --expected-csv-sha256 HEX` can require the approved
+  CSV bytes before any mail is processed. Use full option names or documented
+  short flags; partial long options are rejected. The v1 signal is unchanged.
+
+- Shadow Inbox replay checks per-source counts, detector and threshold
+  consistency, signing metadata and routing totals across the saved run.
+  Defender reports reject observed input changes during calculation.
+
+- `defender impact` shows how missing matches, processing failures and
+  unresolved labels affect the full imported cohort. The existing matched
+  report also checks type, count and byte consistency more strictly. CSV
+  intake now rejects truncated records and enforces field limits in UTF-8 bytes.
+
+- Find commands by task without running them. Root help now includes a
+  short guide; `commands --find "audit missed fraud"` and `commands --json`
+  support keyword search and a machine-readable local index.
+
+- `referral-shift assess` checks whether the proposed review quotas in a
+  pinned private frame meet a precision target before a single case is drawn.
+
+- `referral-shift draw` creates a mixed private worklist from the cases
+  where two frozen referral policies differ. `referral-shift report`
+  checks membership and sample quotas and includes every pending review
+  in bounds on changes in legitimate referrals and missed fraud.
+
+- Estimate missed fraud and legitimate referrals offline with a standalone
+  browser worksheet. `lurescope referral-worksheet --out ranges.html` copies
+  the file without a model, server or LureBench installation. It works
+  from aggregate counts, not case evidence.
+
+- Add a printable, bilingual U.S. response guide for suspected scams
+  to the workbench. Use `lurescope response-guide --out help.html` to
+  distribute a self-contained copy without a detector or API key.
+
+- Show the API destination and require explicit submission of messages
+  and original email files in the workbench. Reject redirects, clear stale
+  results and use neutral proof filenames. Browser-only preview stays
+  separate; [see the privacy guide](docs/WORKBENCH_PRIVACY.md).
+
+- Review referrals separately with `audit-unrouted record-routed` and
+  reconcile both queues with `audit-unrouted routing`. Report count and
+  rate ranges for processed unique cases, including missing decisions
+  and possible zero denominators. No enforcement or pilot-label changes.
+
+- Compare a fresh two-wheel installation and the reviewed producer lock
+  before import with `scripts/check_candidate_pair.py`. An optional isolated
+  compatibility rehearsal cannot turn a lock mismatch into a successful check.
+
+- Check whether a registered multi-office design fits staffing limits
+  and a target given fixed reserves for possible events. The read-only
+  `audit-family assess` independently computes the projected upper counts
+  before sampling; it does not certify optimality or actual outcomes.
+
+- Register 2–32 disjoint site plans before sampling, then combine all
+  independently pinned reports and replay the summary offline with
+  `audit-family`. No case IDs or review logs are needed by the coordinator.
+  This checks arithmetic and correspondence, not provenance or disjointness.
+
 - Add optional `--max-total` to aggregate audit inspection. Independently
   calculate the first mistaken-clearance scenario that exceeds the target,
   without reading the source log or changing the original report.

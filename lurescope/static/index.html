@@ -58,6 +58,19 @@
   .mode-note { display: none; margin: 22px 0 -38px; padding: 12px 15px; border: 1px solid rgba(98,199,255,.24); border-radius: 10px; color: var(--ink-2); background: rgba(98,199,255,.055); font-size: 12px; }
   .mode-note strong { color: var(--cyan); }
   .mode-note a { color: var(--ink); }
+  .processing { display: flex; align-items: center; gap: 14px; padding: 14px 16px; margin-bottom: 16px; border-radius: 12px; border: 1px solid var(--line); background: rgba(98,199,255,.045); }
+  .processing p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
+  .processing b { color: var(--cyan); font: 700 11px var(--mono); letter-spacing: .06em; }
+  .processing .chip { margin-left: auto; flex: none; min-height: 40px; }
+  .processing .help-links { margin-top: .6rem; }
+  .help-links a { display: inline-block; color: var(--mint); text-decoration: underline; text-underline-offset: .2em; margin-right: .9rem; padding: .35rem 0; }
+  .file-controls { display: grid; gap: 9px; }
+  .file-controls [hidden] { display: none; }
+  .file-controls input, #evidenceFile { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  input[type=file]:focus-visible + label, .processing button:focus-visible, .file-controls button:focus-visible { outline: 3px solid var(--cyan); outline-offset: 4px; }
+  .triage-title, .triage-summary > *, .email-row > *, .evidence-item, .triage-action { min-width: 0; overflow-wrap: anywhere; }
+  #fileState { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+  @media (max-width: 700px) { .processing { flex-wrap: wrap; } .processing .chip { margin-left: 0; } }
   .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 48px; align-items: end; padding: 82px 0 58px; }
   .eyebrow { margin: 0 0 18px; color: var(--mint); font: 11px var(--mono); letter-spacing: .18em; text-transform: uppercase; }
   h1 { margin: 0; max-width: 790px; font-size: clamp(48px, 7vw, 92px); line-height: .94; letter-spacing: -.065em; font-weight: 720; }
@@ -271,9 +284,18 @@
     </aside>
   </header>
 
+  <section class="processing" aria-label="Processing and privacy">
+    <div><b id="processingMode">CHECKING PROCESSING MODE</b>
+      <p id="processingNote">Use synthetic data until you know where analysis runs.</p>
+      <p class="help-links"><a href="static/response.html#english">Think you’ve been scammed? U.S. help →</a>
+        <a lang="es" href="static/response.html#espanol">¿Posible estafa? Ayuda en EE. UU. →</a></p>
+      <p id="clearStatus" role="status"></p>
+    </div>
+    <button id="clearPrivate" class="chip" type="button">Clear message &amp; files</button>
+  </section>
   <section class="workspace" aria-label="Fraud scoring workspace">
     <div class="compose">
-      <div class="panel-head"><div><span class="step">01 / Input</span><h2>Message under review</h2></div><span class="privacy">Processed locally</span></div>
+      <div class="panel-head"><div><span class="step">01 / Input</span><h2>Message under review</h2></div></div>
       <label for="text">Message text</label>
       <textarea id="text" spellcheck="false">Dear customer, we detected unusual activity on your account. Please verify your identity within 24 hours by clicking the secure link below, or your account will be suspended. Confirm now to avoid interruption.</textarea>
       <div class="samples" aria-label="Example messages">
@@ -283,7 +305,7 @@
       </div>
       <div class="controls">
         <div><label for="detector">Detection engine</label><select id="detector"></select></div>
-        <button class="primary" id="scoreBtn" type="button" disabled>Analyze message →</button>
+        <button class="primary" id="scoreBtn" aria-describedby="processingNote" type="button" disabled>Analyze message →</button>
       </div>
       <div class="error" id="scoreErr" role="alert"></div>
     </div>
@@ -302,23 +324,28 @@
 
   <section class="email-lab" aria-label="Email file triage">
     <div class="email-row">
-      <div><span class="step">Real-world workflow / RFC 5322</span><h2>Triage a suspicious email file</h2><p class="email-copy" id="emailCopy">Choose a saved <code>.eml</code>. LureScope reads its message text, headers, link names, and attachment names locally. It never visits links or opens attachment contents.</p></div>
-      <div><input id="emailFile" type="file" accept=".eml,message/rfc822" hidden><label class="file-button" for="emailFile">Choose .eml file</label></div>
+      <div><span class="step">Real-world workflow / RFC 5322</span><h2>Triage a suspicious email file</h2><p class="email-copy" id="emailCopy">Wait for the processing mode before choosing a file.</p>
+        <span id="fileState" role="status"></span></div>
+      <div class="file-controls">
+        <input id="emailFile" type="file" accept=".eml,message/rfc822" aria-describedby="emailCopy fileState" disabled>
+        <label class="file-button" for="emailFile">Choose .eml file</label>
+        <button id="triageBtn" class="primary" type="button" aria-describedby="processingNote emailCopy" hidden disabled>Send file for triage</button>
+      </div>
     </div>
     <div class="error" id="triageErr" role="alert"></div>
     <div class="triage-result" id="triageResult" aria-live="polite">
       <div class="triage-summary"><span class="risk" id="riskTier">—</span><div class="triage-title"><strong id="triageSubject">—</strong><small id="triageSender">—</small></div><strong class="triage-score" id="triageScore">—</strong></div>
       <div class="evidence-list" id="triageEvidence"></div><p class="triage-action" id="triageAction"></p>
-      <div class="proof-actions" id="proofActions"><button class="proof-button" id="proofBtn" type="button">Download salted LureProof</button><span class="proof-status" id="proofStatus">No message content or addresses are written to the proof.</span></div>
+      <div class="proof-actions" id="proofActions"><button class="proof-button" id="proofBtn" aria-describedby="processingNote emailCopy proofStatus" type="button">Download salted LureProof</button><span class="proof-status" id="proofStatus"></span></div>
     </div>
   </section>
 
   <section class="attack-lab" aria-label="Attack and defense lab">
-    <div class="panel-head"><div><span class="step">03 / Stress test</span><h2>Run the adversarial sequence</h2></div><span class="privacy">No external calls for character attacks</span></div>
+    <div class="panel-head"><div><span class="step">03 / Stress test</span><h2>Run the adversarial sequence</h2></div></div>
     <div class="attack-grid">
       <div><label for="attack">Attack technique</label><select id="attack"></select></div>
       <div><label for="defense">Countermeasure</label><select id="defense"></select></div>
-      <button class="secondary" id="attackBtn" type="button" disabled>Launch controlled attack</button>
+      <button class="secondary" id="attackBtn" aria-describedby="processingNote" type="button" disabled>Launch controlled attack</button>
     </div>
     <div class="error" id="attackErr" role="alert"></div>
     <div class="attack-result" id="attackResult" aria-live="polite">
@@ -340,7 +367,7 @@
         </details>
         <p class="evidence-copy">Reports stay in this tab, without browser storage or model calls. Browser intake is limited to 8 MiB, depth 64 and 125,000 JSON values; a report below the producer's limits can still exceed these bounds. For reference-label reports beyond browser limits, use the private CLI workflow with its own intake limits: <code>lurescope inspect-label-sensitivity</code> or <code>lurescope inspect-label-rates</code>.</p>
       </div>
-      <div class="evidence-actions"><input id="evidenceFile" type="file" accept=".json,application/json" hidden><label class="file-button" for="evidenceFile">Choose evidence JSON</label><button class="chip" id="evidenceClear" type="button">Clear evidence</button></div>
+      <div class="evidence-actions"><input id="evidenceFile" type="file" accept=".json,application/json"><label class="file-button" for="evidenceFile">Choose evidence JSON</label><button class="chip" id="evidenceClear" type="button">Clear evidence</button></div>
     </div>
     <div class="error" id="evidenceErr" role="alert"></div>
     <div class="evidence-result" id="evidenceResult" aria-live="polite">
@@ -455,6 +482,7 @@
   <section class="email-lab" id="capacity" aria-labelledby="capacityTitle">
     <span class="step">05 / Operational planning · local only</span>
     <h2 id="capacityTitle">Can your team review the alerts?</h2>
+    <p class="help-links"><a href="static/referrals.html">Already have review counts? Open the offline referral worksheet →</a></p>
     <p class="email-copy">Explore how fraud prevalence changes review demand. Every flag and abstention goes to human review. No messages, uploads, or model calls are needed.</p>
     <p class="artifact-warning" id="capacitySource">Synthetic illustration — these defaults are not measured LureScope performance.</p>
     <form id="capacityForm">
@@ -518,14 +546,22 @@ const requestVersion = {score: 0, attack: 0, email: 0, proof: 0, evidence: 0};
 function invalidateAttack() {
   requestVersion.attack += 1;
   $("attackResult").style.display = "none"; $("attackErr").textContent = "";
-  $("attackBtn").disabled = !engineReady; $("attackBtn").textContent = "Launch controlled attack";
+  $("attackBtn").disabled = !engineReady; $("attackBtn").textContent = testLabel;
+  for (const id of ["cleanText", "attText", "defText", "cleanP", "attP", "defP", "bigVerdict"]) $(id).textContent = "";
+  for (const id of ["cleanP", "attP", "defP"]) $(id).style.color = "";
+  $("defBox").style.display = "none";
+  $("bigVerdict").className = "outcome neutral";
 }
 
 function invalidateMessage() {
   requestVersion.score += 1;
   $("scoreResult").style.display = "none"; $("scoreEmpty").style.display = "block";
   $("scoreErr").textContent = "";
-  $("scoreBtn").disabled = !engineReady; $("scoreBtn").textContent = "Analyze message →";
+  $("scoreBtn").disabled = !engineReady; $("scoreBtn").textContent = scoreLabel;
+  $("signals").innerHTML = ""; $("probVal").innerHTML = "";
+  for (const id of ["verdict", "policyMeta", "detectorMeta", "thresholdLabel"]) $(id).textContent = "";
+  $("meterBar").style.width = "0%"; $("thresholdMarker").style.left = "0%";
+  $("meterBar").style.background = ""; $("probVal").style.color = ""; $("verdict").className = "verdict";
   invalidateAttack();
 }
 
@@ -534,23 +570,45 @@ function invalidateEmail() {
   $("triageResult").style.display = "none"; $("proofActions").style.display = "none";
   $("triageErr").textContent = ""; $("proofStatus").textContent = "";
   $("proofBtn").disabled = false;
-  $("proofBtn").textContent = standalone ? "Open full LureProof workflow ↗" : "Download salted LureProof";
+  $("proofBtn").textContent = proofLabel;
+  $("triageEvidence").innerHTML = "";
+  $("riskTier").className = "risk"; $("triageScore").style.color = "";
+  for (const id of ["triageSubject", "triageSender", "triageAction", "riskTier", "triageScore", "fileState"]) $(id).textContent = "";
+  $("triageBtn").disabled = true;
+  $("triageBtn").hidden = true;
 }
 const params = new URLSearchParams(window.location.search);
-const standalone = window.location.hostname.endsWith("github.io") || params.get("standalone") === "1";
+const standalone = window.location.hostname.endsWith(".github.io") || params.get("standalone") === "1";
 const directFile = window.location.protocol === "file:";
 const browserEngine = window.LureScopeBrowser;
 const evidenceEngine = window.LureScopeEvidence;
+const scoreLabel = standalone ? "Analyze message →" : "Send for analysis →";
+const testLabel = standalone ? "Launch controlled attack" : "Send for stress test";
+const proofLabel = standalone ? "Open full LureProof workflow ↗" : "Resend file & download proof";
+const apiOptions = {mode: "same-origin", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer"};
+
+async function submit(route, payload) {
+  if (!engineReady || standalone || directFile) throw new Error("API unavailable");
+  return responseData(await fetch(route, {...apiOptions, method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)}));
+}
 
 async function responseData(response) {
   const data = await response.json();
-  if (!response.ok) throw new Error(data.detail || response.statusText);
+  if (!response.ok) throw new Error("Request failed. Check the input and the API configuration.");
   return data;
 }
 
 async function loadCapabilities() {
   if (directFile) throw new Error("Open the GitHub Pages site or run `lurescope`; direct file:// mode cannot load the model safely.");
   let caps;
+  $("processingMode").textContent = standalone ? "BROWSER ONLY" : "API MODE";
+  $("processingNote").textContent = standalone
+    ? "Your text and email stay in this tab. Analysis uses the browser engine. Loading the app and model requires a connection."
+    : "Send actions share text or the full email with the API at " + window.location.origin +
+      ". Some tests may use external providers. Use synthetic data unless this destination is approved.";
+  $("scoreBtn").textContent = scoreLabel; $("attackBtn").textContent = testLabel;
+  $("proofBtn").textContent = proofLabel;
   if (standalone) {
     if (!browserEngine) throw new Error("Browser engine failed to load");
     await browserEngine.loadModel("static/model.json");
@@ -563,15 +621,17 @@ async function loadCapabilities() {
     $("docsLink").href = "https://github.com/immu4989/lurescope#api";
     $("docsLink").textContent = "API reference";
   } else {
-    const response = await fetch("capabilities");
+    $("emailCopy").textContent = "Choosing a file does not upload it. Triage sends the entire original .eml, including attachments. Downloading proof sends it again.";
+    const response = await fetch("capabilities", apiOptions);
     if (!response.ok) throw new Error("Could not load detector capabilities");
     caps = await response.json();
-    $("engineStatus").textContent = "Local API ready";
+    $("engineStatus").textContent = "API ready";
   }
   $("detector").innerHTML = caps.detectors.map(name => `<option value="${safe(name)}" ${name === caps.default_detector ? "selected" : ""}>${safe(name)}</option>`).join("");
   $("attack").innerHTML = caps.attacks.map(name => `<option value="${safe(name)}">${safe(name)}</option>`).join("");
   $("defense").innerHTML = (caps.defenses || ["none"]).map(name => `<option value="${safe(name)}">${name === "none" ? "none / observe raw failure" : `${safe(name)} / normalize input`}</option>`).join("");
   engineReady = true;
+  $("emailFile").disabled = false;
   $("scoreBtn").disabled = false;
   $("attackBtn").disabled = false;
 }
@@ -583,7 +643,7 @@ async function analyze() {
   try {
     const data = standalone
       ? browserEngine.scoreMessage($("text").value, $("detector").value)
-      : await responseData(await fetch("score", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: $("text").value, detector: $("detector").value})}));
+      : await submit("score", {text: $("text").value, detector: $("detector").value});
     if (version !== requestVersion.score) return;
     const value = Math.round(data.fraud_probability * 100);
     $("probVal").innerHTML = `${value}<small>%</small>`; $("probVal").style.color = tone(data.fraud_probability, data.threshold);
@@ -594,7 +654,7 @@ async function analyze() {
     $("signals").innerHTML = data.signals.length ? data.signals.map(signal => `<span>${safe(signal)}</span>`).join("") : "<span>No top terms present</span>";
     $("scoreEmpty").style.display = "none"; $("scoreResult").style.display = "block";
   } catch (error) { if (version === requestVersion.score) $("scoreErr").textContent = error.message; }
-  finally { if (version === requestVersion.score) { $("scoreBtn").disabled = false; $("scoreBtn").textContent = "Analyze message →"; } }
+  finally { if (version === requestVersion.score) { $("scoreBtn").disabled = false; $("scoreBtn").textContent = scoreLabel; } }
 }
 
 async function attack() {
@@ -605,7 +665,7 @@ async function attack() {
     const body = {text: $("text").value, detector: $("detector").value, attack: $("attack").value, defense: $("defense").value};
     const data = standalone
       ? browserEngine.attackMessage(body.text, body.attack, body.detector, body.defense)
-      : await responseData(await fetch("attack", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)}));
+      : await submit("attack", body);
     if (version !== requestVersion.attack) return;
     $("cleanText").textContent = data.original; $("attText").textContent = data.attacked; $("cleanP").textContent = pct(data.clean_probability); $("attP").textContent = pct(data.attacked_probability);
     $("cleanP").style.color = tone(data.clean_probability, data.threshold); $("attP").style.color = tone(data.attacked_probability, data.threshold);
@@ -620,7 +680,7 @@ async function attack() {
     else { outcome.className = "outcome held"; outcome.textContent = `HELD — the detector remained above threshold after the attack (${delta}).`; }
     $("attackResult").style.display = "block";
   } catch (error) { if (version === requestVersion.attack) $("attackErr").textContent = error.message; }
-  finally { if (version === requestVersion.attack) { $("attackBtn").disabled = false; $("attackBtn").textContent = "Launch controlled attack"; } }
+  finally { if (version === requestVersion.attack) { $("attackBtn").disabled = false; $("attackBtn").textContent = testLabel; } }
 }
 
 function emailInputBytes(bytes) {
@@ -647,14 +707,25 @@ async function triageFile(file) {
     const input = emailInputBytes(bytes);
     const data = standalone
       ? browserEngine.triageEmail(input.raw_email, detector)
-      : await responseData(await fetch("triage/email", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...input, detector})}));
+      : await submit("triage/email", {...input, detector});
     if (version !== requestVersion.email) return;
     $("riskTier").textContent = `${data.risk_tier.toUpperCase()} RISK`; $("riskTier").className = `risk ${data.risk_tier}`;
     $("triageSubject").textContent = data.subject || "No subject"; $("triageSender").textContent = data.from_address || "Unknown sender";
     $("triageScore").textContent = pct(data.content_probability); $("triageScore").style.color = tone(data.content_probability, data.threshold);
     $("triageEvidence").innerHTML = data.evidence.length ? data.evidence.map(item => `<div class="evidence-item"><b>${safe(item.severity.toUpperCase())}</b>${safe(item.title)} — ${safe(item.detail)}</div>`).join("") : '<div class="evidence-item">No deterministic header, link, or attachment flags found.</div>';
-    $("triageAction").textContent = data.recommended_action; currentEmail = {input, name: file.name, detector}; $("proofStatus").textContent = standalone ? "Strict LureProof generation and verification require the full local API." : "No message content or addresses are written to the proof."; $("proofActions").style.display = "flex"; $("triageResult").style.display = "block";
-  } catch (error) { if (version === requestVersion.email) $("triageErr").textContent = error.message; }
+    $("triageAction").textContent = data.recommended_action;
+    currentEmail = {input, name: file.name, detector};
+    $("proofStatus").textContent = standalone ? "Proof generation requires the full API."
+      : "This sends the original email again. The proof omits message text and addresses.";
+    $("proofActions").style.display = "flex"; $("triageResult").style.display = "block";
+  } catch (error) {
+    if (version !== requestVersion.email) return;
+    $("triageErr").textContent = standalone ? error.message : "Could not complete triage. Check your file and API before retrying.";
+    if (!standalone && $("emailFile").files[0] === file) {
+      $("fileState").textContent = "Selected: " + file.name + " · previous attempt may have reached the API";
+      $("triageBtn").hidden = false; $("triageBtn").disabled = false;
+    }
+  }
 }
 
 async function downloadProof() {
@@ -665,15 +736,16 @@ async function downloadProof() {
     window.open("https://github.com/immu4989/lurescope#quickstart", "_blank", "noopener");
     return;
   }
-  $("proofBtn").disabled = true; $("proofBtn").textContent = "Building resilience evidence…"; $("proofStatus").textContent = "Running four local attack and defense checks.";
+  $("proofBtn").disabled = true; $("proofBtn").textContent = "Building resilience evidence…"; $("proofStatus").textContent = "Running four API checks.";
   try {
-    const proof = await responseData(await fetch("proof/email", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({...email.input, detector: email.detector, privacy_profile: "salted-commitment"})}));
+    const proof = await submit("proof/email", {...email.input, detector: email.detector, privacy_profile: "salted-commitment"});
     if (version !== requestVersion.proof || currentEmail !== email) return;
     const signed = Boolean(proof.payloadType); const blob = new Blob([JSON.stringify(proof, null, 2) + "\n"], {type: "application/json"}); const url = URL.createObjectURL(blob); const link = document.createElement("a");
-    link.href = url; link.download = email.name.replace(/\.eml$/i, "") + (signed ? ".lureproof.dsse.json" : ".lureproof.json"); document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+    link.href = url; link.download = signed ? "lurescope.lureproof.dsse.json" : "lurescope.lureproof.json";
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
     $("proofStatus").textContent = signed ? "Signed DSSE envelope downloaded." : "Unsigned statement downloaded. It is schema-valid evidence, not authenticated issuer evidence.";
   } catch (error) { if (version === requestVersion.proof) $("proofStatus").textContent = error.message; }
-  finally { if (version === requestVersion.proof) { $("proofBtn").disabled = false; $("proofBtn").textContent = "Download salted LureProof"; } }
+  finally { if (version === requestVersion.proof) { $("proofBtn").disabled = false; $("proofBtn").textContent = proofLabel; } }
 }
 
 function resetEvidenceView() {
@@ -762,16 +834,51 @@ async function exploreEvidence(file) {
   }
 }
 
-document.querySelectorAll("[data-sample]").forEach(button => button.addEventListener("click", () => { invalidateMessage(); $("text").value = samples[button.dataset.sample]; analyze(); }));
-$("text").addEventListener("input", invalidateMessage);
+function stageEmail(file) {
+  invalidateEmail();
+  $("clearStatus").textContent = "";
+  if (!file || !engineReady) return;
+  if (file.size > 5 * 1024 * 1024) { $("triageErr").textContent = "Email exceeds the 5 MB safety limit."; return; }
+  if (standalone) return triageFile(file);
+  $("fileState").textContent = "Selected: " + file.name + " · not sent";
+  $("triageBtn").hidden = false;
+  $("triageBtn").disabled = false;
+}
+
+function clearPrivate() {
+  $("text").value = ""; $("emailFile").value = ""; $("evidenceFile").value = "";
+  invalidateMessage(); invalidateEmail(); exploreEvidence(null);
+  $("clearStatus").textContent = "Message, selected files and results cleared from this view. Sent requests and saved downloads are not erased.";
+  $("text").focus();
+}
+
+document.querySelectorAll("[data-sample]").forEach(button => button.addEventListener("click", () => {
+  invalidateMessage(); $("clearStatus").textContent = ""; $("text").value = samples[button.dataset.sample];
+  if (standalone && engineReady) return analyze();
+}));
+$("text").addEventListener("input", () => { $("clearStatus").textContent = ""; invalidateMessage(); });
 $("attack").addEventListener("change", invalidateAttack); $("defense").addEventListener("change", invalidateAttack);
 $("scoreBtn").addEventListener("click", analyze); $("attackBtn").addEventListener("click", attack);
-$("detector").addEventListener("change", () => { invalidateMessage(); invalidateEmail(); analyze(); });
-$("emailFile").addEventListener("change", event => triageFile(event.target.files[0]));
-$("evidenceFile").addEventListener("change", event => exploreEvidence(event.target.files[0]));
+$("detector").addEventListener("change", () => {
+  invalidateMessage(); invalidateEmail(); $("emailFile").value = "";
+  if (standalone && engineReady) return analyze();
+});
+$("emailFile").addEventListener("change", event => stageEmail(event.target.files[0]));
+$("triageBtn").addEventListener("click", () => {
+  if (!standalone && engineReady && !$("triageBtn").disabled) return triageFile($("emailFile").files[0]);
+});
+$("evidenceFile").addEventListener("change", event => { $("clearStatus").textContent = ""; return exploreEvidence(event.target.files[0]); });
 $("evidenceClear").addEventListener("click", () => { $("evidenceFile").value = ""; exploreEvidence(null); });
 $("proofBtn").addEventListener("click", downloadProof);
-loadCapabilities().then(analyze).catch(error => { $("engineStatus").textContent = "Engine unavailable"; $("scoreErr").textContent = error.message; });
+$("clearPrivate").addEventListener("click", clearPrivate);
+loadCapabilities().then(() => {
+  if (standalone && !requestVersion.score) return analyze();
+}).catch(error => {
+  $("engineStatus").textContent = "Engine unavailable";
+  $("processingMode").textContent = "ANALYSIS UNAVAILABLE";
+  $("processingNote").textContent = "The engine could not start. No message or email has been sent.";
+  $("scoreErr").textContent = error.message;
+});
 </script>
 </body>
 </html>

@@ -7,18 +7,15 @@ frame completeness, custody, adjudication or permission to deploy.
 
 from __future__ import annotations
 
-import hashlib
 import importlib
-import json
 import os
-import re
 import secrets
 import stat
 import sys
-import tempfile
 from collections import Counter
 from pathlib import Path
 
+from .audit_io import _MAX_ARTIFACT, _digest, _encode, _pin, _publish
 from .integrations import MAX_MANIFEST_BYTES
 from .json_limits import strict_json_loads
 from .local_io import read_regular_file
@@ -32,40 +29,9 @@ from .shadow import (
     parse_bound_shadow_manifest,
     parse_shadow_run,
 )
-from .unrouted_inspection import REPORT_FIELDS, check_endpoint
+from .unrouted_inspection import REPORT_FIELDS, _inspect, check_endpoint
 
 _MAX_SOURCE = 2 * 1024 * 1024
-_MAX_ARTIFACT = 128 * 1024
-
-
-def _digest(raw: bytes) -> str:
-    return hashlib.sha256(raw).hexdigest()
-
-
-def _encode(data: dict) -> bytes:
-    text = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return (text + "\n").encode()
-
-
-def _pin(value: str) -> None:
-    if type(value) is not str or not re.fullmatch(r"[0-9a-f]{64}", value):
-        raise ValueError("expected an independently retained lowercase SHA-256")
-
-
-def _publish(path: Path, raw: bytes, *, log: bool = False) -> None:
-    """Link an already complete private file into place without replacement."""
-    maximum = MAX_LABEL_BYTES if log else _MAX_ARTIFACT
-    if path.parent.is_symlink() or len(raw) > maximum:
-        raise ValueError("unsafe audit output")
-    with tempfile.NamedTemporaryFile(dir=path.parent) as staged:
-        os.fchmod(staged.fileno(), 0o600)
-        if staged.write(raw) != len(raw):
-            raise OSError("short audit write")
-        staged.flush()
-        os.fsync(staged.fileno())
-        os.link(staged.name, path)
-    if read_regular_file(path, maximum=maximum, private=True, allow_empty=log) != raw:
-        raise ValueError("audit output changed during publication")
 
 
 class _Study:
@@ -83,15 +49,11 @@ class _Study:
         self.digests = {key: _digest(raw) for key, raw in sources.items()}
         run = parse_shadow_run(sources["run"])
         entries = parse_bound_shadow_manifest(sources["manifest"], sources["summary"], run)
-        if {row["input_index"] for row in entries} != set(range(1, len(entries) + 1)):
-            raise ValueError("incomplete Shadow input indices")
         processed = [row for row in entries if row["status"] == "processed"]
         tiers = Counter(row["risk_tier"] for row in processed)
-        expected = {tier: tiers[tier] for tier in ("low", "review", "high")}
-        counts = strict_json_loads(sources["summary"])["risk_counts"]
-        if counts != expected or any(type(n) is not int for n in counts.values()):
-            raise ValueError("inconsistent Shadow routing counts")
         self.cases = sorted(row["case_id"] for row in processed if row["risk_tier"] == "low")
+        self.routed = sorted(row["case_id"] for row in processed
+                             if row["risk_tier"] in {"high", "review"})
         if not self.cases:
             raise ValueError("no processed unrouted cases")
         self.frame = {
@@ -125,7 +87,8 @@ class _Study:
                 raise ValueError("expected a new audit output")
             if self.bundle.resolve() in Path(output).resolve().parents:
                 raise ValueError("keep audit outputs separate from the pilot")
-            _publish(Path(output), raw, log=log)
+            maximum = MAX_LABEL_BYTES if log else _MAX_ARTIFACT
+            _publish(Path(output), raw, maximum=maximum, allow_empty=log)
 
     def design(self, sample, protocol_sha256, confidence_bps):
         _pin(protocol_sha256)
@@ -234,14 +197,19 @@ def _choice(case_id):
 
 
 def record(bundle, plan_path, draw_path, output, *, expected_plan_sha256, expected_draw_sha256,
-           previous=None, expected_previous_sha256=None):
+           previous=None, expected_previous_sha256=None, routed=False):
     """Record externally adjudicated outcomes in a separate, resumable private log."""
+    if type(routed) is not bool:
+        raise ValueError("invalid queue")
     if not sys.stdin.isatty() or not sys.stderr.isatty():
         raise ValueError("a private terminal is required")
     if (previous is None) != (expected_previous_sha256 is None):
         raise ValueError("previous log and digest must be provided together")
     study = _Study(bundle)
     _, ids = _replay(study, plan_path, draw_path, expected_plan_sha256, expected_draw_sha256)
+    if routed:
+        ids = study.routed
+        print("ROUTED QUEUE: review all high and review cases.", file=sys.stderr)
     if (os.path.lexists(output) or Path(output).parent.is_symlink()
             or study.bundle.resolve() in Path(output).resolve().parents):
         raise ValueError("choose a new private log outside the pilot")
@@ -309,6 +277,15 @@ def _bound(finite_audit, design, reviews):
     return expected
 
 
+def _reviews(ids, events, latest):
+    counts = Counter(event["label"] for event in latest.values())
+    return {
+        **{key: counts[key] for key in ANALYST_LABELS},
+        "missing": len(ids) - len(latest), "events": len(events),
+        "revisions": len(events) - len(latest),
+    }
+
+
 def _evaluate(bundle, plan_path, draw_path, labels, output, plan_pin, draw_pin, labels_pin,
               *, replay):
     study = _Study(bundle)
@@ -316,12 +293,7 @@ def _evaluate(bundle, plan_path, draw_path, labels, output, plan_pin, draw_pin, 
     supplied = study.capture(output) if replay else None
     raw, events, latest = _log(study, labels, ids, labels_pin)
     producer = _producer()
-    counts = Counter(event["label"] for event in latest.values())
-    reviews = {
-        **{key: counts[key] for key in ANALYST_LABELS},
-        "missing": len(ids) - len(latest), "events": len(events),
-        "revisions": len(events) - len(latest),
-    }
+    reviews = _reviews(ids, events, latest)
     bound = _bound(producer, design, reviews)
     result = _encode({
         **REPORT_FIELDS,
@@ -352,3 +324,35 @@ def verify(bundle, plan_path, draw_path, labels, output, *,
     return _evaluate(bundle, plan_path, draw_path, labels, output,
                      expected_plan_sha256, expected_draw_sha256, expected_labels_sha256,
                      replay=True)
+
+
+def routing(bundle, plan_path, draw_path, labels, report_path, routed_labels, *,
+            expected_report_sha256, expected_routed_labels_sha256):
+    """Reconcile the pinned low-tier audit and separate full referral log, read-only."""
+    from .routing_ranges import project
+
+    study = _Study(bundle)
+    raw, document = study.pinned(report_path, expected_report_sha256)
+    bound = _inspect(document)["bound"]
+    design, ids = _replay(study, plan_path, draw_path, document["plan_sha256"],
+                          document["draw_sha256"])
+    _, events, final = _log(study, labels, ids, document["labels_sha256"])
+    reviews = _reviews(ids, events, final)
+    if (raw != _encode(document) or document["reviews"] != reviews
+            or document["frame"] != study.frame
+            or document["protocol_sha256"] != design["protocol_sha256"]
+            or bound["sample"] != design["sample"]
+            or bound["confidence_bps"] != design["confidence_bps"]):
+        raise ValueError("audit evidence does not correspond to the original report")
+    if Path(labels).samefile(routed_labels):
+        raise ValueError("use separate logs for the two populations")
+    _, events, final = _log(study, routed_labels, study.routed, expected_routed_labels_sha256)
+    routed_reviews = _reviews(study.routed, events, final)
+    result = project(bound, routed_reviews)
+    study.finish()
+    return {
+        "schema": "lurescope-routing-assessment-v1",
+        "frame": study.frame, "sample_reviews": reviews, "routed_reviews": routed_reviews,
+        "result": result, "scope": "processed_unique_in_this_frozen_run_only",
+        "sources_authenticated": False,
+    }

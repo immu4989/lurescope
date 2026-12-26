@@ -33,31 +33,38 @@ class SyntheticTerminal(io.StringIO):
         return True
 
 
-def _check_unrouted(work):
-    """A fixed six-case frame, real draw, two clean judgments and one missing."""
-    from lurescope import shadow, unrouted, unrouted_inspection
-    from lurescope.cli import main
+def _plan_unrouted(work, subject, population, sample, **plan_options):
+    from lurescope import shadow, unrouted
 
     source, bundle = work / "notices", work / "shadow"
-    source.mkdir()
-    for i in range(6):
-        (source / f"{i}.eml").write_bytes(f"Subject: Library {i}\n\nCalendar notes.".encode())
+    source.mkdir(parents=True)
+    for i in range(population):
+        (source / f"{i}.eml").write_bytes(f"Subject: {subject} {i}\n\nCalendar notes.".encode())
     shadow.run_shadow_inbox([source], bundle, detector_name="heuristic-v0", threshold=.5)
-    plan, draw, log = work / "plan", work / "draw", work / "sample.jsonl"
-    design = unrouted.plan(bundle, plan, sample=3, protocol_sha256="a" * 64)
-    if design["population"] != 6:
+    plan = work / "plan"
+    design = unrouted.plan(bundle, plan, sample=sample, protocol_sha256="a" * 64, **plan_options)
+    if design["population"] != population:
         raise ValueError("installed audit frame lost synthetic cases")
-    pins = {"expected_plan_sha256": design["plan_sha256"]}
+    return plan, design["plan_sha256"]
+
+
+def _review_unrouted(plan, plan_pin, answers):
+    from lurescope import unrouted, unrouted_inspection
+    from lurescope.cli import main
+
+    work = plan.parent
+    bundle, draw, log = work / "shadow", work / "draw", work / "sample.jsonl"
+    pins = {"expected_plan_sha256": plan_pin}
     drawn = unrouted.draw(bundle, plan, draw, **pins)
     pins["expected_draw_sha256"] = drawn["draw_sha256"]
     if unrouted.verify_draw(bundle, plan, draw, **pins) != drawn:
         raise ValueError("installed sample selection did not reproduce")
     stdout = io.StringIO()
-    with (patch.object(sys, "stdin", SyntheticTerminal("b\nb\nq\n")),
+    with (patch.object(sys, "stdin", SyntheticTerminal(answers)),
           contextlib.redirect_stderr(SyntheticTerminal()), contextlib.redirect_stdout(stdout)):
         status = main([
             "audit-unrouted", "record", str(bundle), "--plan", str(plan),
-            "--expected-plan-sha256", design["plan_sha256"], "--draw", str(draw),
+            "--expected-plan-sha256", plan_pin, "--draw", str(draw),
             "--expected-draw-sha256", drawn["draw_sha256"], "--out", str(log),
         ])
     if status or "case-" in stdout.getvalue():
@@ -70,9 +77,307 @@ def _check_unrouted(work):
     )
     if checked["sources_verified"] is not False or checked["bound"] != result["bound"]:
         raise ValueError("installed aggregate inspection misstates source verification")
-    if (result["bound"]["upper_total"] != 4 or result["bound"]["unresolved"] != 1
-            or result != unrouted.verify(*inputs, **pins)):
+    if result != unrouted.verify(*inputs, **pins):
+        raise ValueError("installed sample audit did not reproduce")
+    return (inputs[-1], result["report_sha256"]), checked["bound"]
+
+
+def _check_unrouted(work):
+    """A fixed six-case frame, real draw, two clean judgments and one missing."""
+    from lurebench.routing_bounds import routing_bounds
+
+    from lurescope.cli import main
+
+    plan, plan_pin = _plan_unrouted(work, "Library", 6, 3)
+    (report, report_pin), bound = _review_unrouted(plan, plan_pin, "b\nb\nq\n")
+    if bound["upper_total"] != 4 or bound["unresolved"] != 1:
         raise ValueError("installed sample audit lost a missing review")
+
+    routed = work / "routed.jsonl"
+    routed.touch(mode=0o600, exist_ok=False)
+    args = [
+        "audit-unrouted", "routing", str(work / "shadow"), "--plan", str(plan),
+        "--draw", str(work / "draw"), "--labels", str(work / "sample.jsonl"),
+        "--report", str(report), "--expected-report-sha256", report_pin,
+        "--routed-labels", str(routed), "--expected-routed-labels-sha256",
+    ]
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        status = main([*args, hashlib.sha256(b"").hexdigest()])
+    expected = routing_bounds(6, 3, 0, 1, routed_fraud=0, routed_benign=0, routed_unresolved=0)
+    if status or json.loads(stdout.getvalue())["result"] != expected:
+        raise ValueError("installed routing assessment disagrees with LureBench")
+    # No referrals; fraud may be absent, but recall is zero whenever defined.
+    rates = expected["rates"]
+    zero = {"numerator": 0, "denominator": 1}
+    if (rates["precision"] != {"low": None, "high": None, "undefined_possible": True}
+            or rates["recall"] != {"low": zero, "high": zero, "undefined_possible": True}):
+        raise ValueError("installed routing assessment lost undefined denominators")
+
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+        status = main([*args, "0" * 64])
+    if status != 2 or stdout.getvalue():
+        raise ValueError("installed routing assessment accepted a wrong routed log pin")
+
+
+def _check_command_guide():
+    """Exercise the packaged index and task search without starting the service."""
+    from lurescope.cli import main
+
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        status = main(["commands", "--find", "audit missed fraud", "--json"])
+    if status != 0 or stderr.getvalue():
+        raise ValueError("installed command search failed")
+    guide = json.loads(stdout.getvalue())
+    if (guide["schema"] != "lure-command-guide-v1" or guide["tool"] != "lurescope"
+            or "audit-unrouted" not in {entry["name"] for entry in guide["commands"]}):
+        raise ValueError("installed command search missed the unrouted audit")
+
+
+def _check_referral_shift():
+    """Equal referral volume can hide a change in the cases referred."""
+    from lurescope.shift_bounds import referral_shift
+
+    added = {"population": 10, "sample": 10, "confirmed": 7, "unresolved": 1}
+    removed = {"population": 10, "sample": 10, "confirmed": 2, "unresolved": 1}
+    result = referral_shift(added, removed, both=25, neither=955)
+    if (result["schema"] != "lurebench-referral-shift-v1"
+            or result["processed"] != 1000 or result["changed"] != 20
+            or result["tail_confidence_bps"] != 9875 or result["delta"] != {
+                "referrals": 0,
+                "fraud_referred": {"low": 4, "high": 6},
+                "legitimate_referred": {"low": -6, "high": -4},
+                "missed_fraud": {"low": -6, "high": -4},
+            }):
+        raise ValueError("installed referral shift lost the paired changes")
+
+
+def _check_evidence_validators():
+    """Check CSV quote boundaries and per-source counts with unchanged totals."""
+    from lurescope.defender_csv import validate_quotes
+    from lurescope.shadow_consistency import validate_sources
+
+    validate_quotes('id,"notes, ""quoted"""\r\n')
+    try:
+        validate_quotes('id,unquoted"notes\r\n')
+    except ValueError:
+        pass
+    else:
+        raise ValueError("installed Defender CSV accepted a quote in an unquoted field")
+
+    run = {
+        "source_type_counts": {"eml": 3, "mbox": 1},
+        "unique_source_type_counts": {"eml": 2, "mbox": 1},
+    }
+    validate_sources(run)
+    run["unique_source_type_counts"] = {"eml": 1, "mbox": 2}
+    try:
+        validate_sources(run)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("installed Shadow Inbox accepted more unique mbox messages than inputs")
+
+
+def _check_defender_preflight():
+    """Count repeated events separately; the user action survives dropping latest fields."""
+    from lurescope.cli import main
+
+    with tempfile.TemporaryDirectory(prefix="lurescope-preflight-") as directory:
+        path = Path(directory) / "events.csv"
+        path.touch(mode=0o600, exist_ok=False)
+        for original, latest, dependent in (("None", "Blocked", 1), ("", "Delivered", 0)):
+            raw = (
+                "NetworkMessageId,ThreatTypes,OriginalThreatTypes,DeliveryAction,"
+                "DeliveryLocation,LatestDeliveryAction,LatestDeliveryLocation,UserLevelAction\n"
+                f"synthetic-a,None,{original},Delivered,Inbox,{latest},Inbox,\n"
+                "synthetic-a,None,,Delivered,Inbox,,Quarantine,Deleted\n"
+                "synthetic-b,None,None,Delivered,Junk,,,\n"
+            ).encode()
+            path.write_bytes(raw)
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                status = main(["defender", "preflight", str(path)])
+            if status != 0 or stderr.getvalue() or json.loads(stdout.getvalue()) != {
+                "schema": "lurescope-defender-preflight-v1", "unit": "event_rows_not_messages",
+                "source_csv_sha256": hashlib.sha256(raw).hexdigest(), "rows": 3,
+                "attention_v1": 1 + dependent, "latest_dependent": dependent, "junk_extra": 1,
+                "original_fields_present": True,
+                "original_comparison": {
+                    "both": 0, "original_only": 1, "v1_only": dependent,
+                    "neither": 0, "unknown": 2 - dependent,
+                },
+            }:
+                raise ValueError("installed Defender preflight changed the event summary")
+            if list(path.parent.iterdir()) != [path] or path.read_bytes() != raw:
+                raise ValueError("installed Defender preflight changed the input directory")
+
+
+def _check_defender_ranges():
+    """Two referrals change in opposite directions; three more may change."""
+    from lurescope.defender_ranges import project
+
+    paired = [(False, True, True), (True, False, False)]
+    exact = project(paired)
+    if (exact["changed"] != {"low": 2, "high": 2}
+            or exact["delta"]["referrals"] != {"low": 0, "high": 0}):
+        raise ValueError("installed Defender impact lost offsetting referral changes")
+
+    if project(paired + [(None, True, True), (True, None, False), (True, None, None)]) != {
+        "schema": "lurescope-defender-impact-v1",
+        "scope": "all_unique_imported_messages",
+        "baseline": "defender_attention_v1",
+        "candidate": "lurescope_high_or_review",
+        "cohort": {"total": 5, "unmatched": 1, "failed": 2, "unresolved": 1, "fully_observed": 2},
+        "delta": {
+            "referrals": {"low": -2, "high": 1},
+            "fraud_referred": {"low": 0, "high": 2},
+            "legitimate_referred": {"low": -3, "high": -1},
+            "missed_fraud": {"low": -2, "high": 0},
+        },
+        "changed": {"low": 2, "high": 5},
+    }:
+        raise ValueError("installed Defender impact lost full-cohort bounds")
+
+
+def _check_shift_precision():
+    """One unsampled entrant and one unresolved exit give width two before the draw."""
+    from lurescope.cli import main
+
+    with tempfile.TemporaryDirectory(prefix="lurescope-shift-") as directory:
+        frame = Path(directory) / "frame.json"
+        frame.touch(mode=0o600, exist_ok=False)
+        frame.write_bytes(json.dumps({
+            "schema": "lurescope-referral-frame-v1", "protocol_sha256": "a" * 64,
+            "confidence_bps": 9500, "sample_added": 1, "sample_removed": 1,
+            "cases": [
+                {"id": "a" * 32, "baseline": False, "candidate": True},
+                {"id": "b" * 32, "baseline": False, "candidate": True},
+                {"id": "c" * 32, "baseline": True, "candidate": False},
+            ],
+        }).encode())
+        pin = hashlib.sha256(frame.read_bytes()).hexdigest()
+        for target, expected_status in ((2, 0), (1, 1)):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                status = main([
+                    "referral-shift", "assess", "--frame", str(frame),
+                    "--expected-frame-sha256", pin, "--reserve-added", "0",
+                    "--reserve-removed", "1", "--max-width", str(target),
+                ])
+            if status != expected_status or stderr.getvalue() or json.loads(stdout.getvalue()) != {
+                "schema": "lurescope-referral-shift-precision-v1",
+                "confidence_bps": 9500, "tail_confidence_bps": 9875,
+                "max_width": target, "meets_target": target == 2,
+                "total_sample": 2, "worst_width": 2,
+                "added": {"population": 2, "reserve": 0, "sample": 1, "worst_width": 1},
+                "removed": {"population": 1, "reserve": 1, "sample": 1, "worst_width": 1},
+            }:
+                raise ValueError("installed referral shift assessment lost the fixed width")
+
+
+def _check_audit_allocation(family, registered):
+    """Compare fixed-reserve projections before either registered site draws."""
+    from lurebench.audit_allocation import allocate_reviews
+
+    from lurescope.cli import main
+
+    budget = registered["budget"]
+    pin = registered["family_sha256"]
+    allocation = allocate_reviews([
+        {"population": 10, "capacity": 6, "reserve": 0},
+        {"population": 5, "capacity": 5, "reserve": 1},
+    ], max_total=5, confidence_bps=budget["confidence_bps"])
+    if (allocation["feasible"] is not True or allocation["budget"] != budget
+            or [site["sample"] for site in allocation["sites"]] != [4, 5]
+            or allocation["minimum_reviews"] != 9 or allocation["projected_upper_total"] != 5):
+        raise ValueError("installed allocation lost the fixed two-site design")
+
+    # Tighter limits must not reallocate the registered samples.
+    first, second = allocation["sites"]
+    for capacity, target in ((5, 5), (4, 5), (5, 4)):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = main([
+                "audit-family", "assess", "--family", str(family),
+                "--expected-family-sha256", pin, "--site", "6", "0",
+                "--site", str(capacity), "1", "--max-total", str(target),
+            ])
+        fits = second["sample"] <= capacity
+        meets_target = allocation["projected_upper_total"] <= target
+        ready = fits and meets_target
+        if status != (0 if ready else 1) or json.loads(stdout.getvalue()) != {
+            "schema": "lurescope-unrouted-assessment-v1", "family_sha256": pin,
+            "budget": budget, "max_total": target, "within_capacity": fits,
+            "within_target": meets_target, "ready": ready, "reviews": allocation["minimum_reviews"],
+            "projected_upper_total": allocation["projected_upper_total"],
+            "sites": [first, dict(second, capacity=capacity)],
+            "optimality_verified": False, "sources_verified": False,
+        }:
+            raise ValueError("installed family assessment disagrees with the fixed projection")
+
+
+def _check_audit_family(work):
+    """Freeze both synthetic frames before either draw, including the census."""
+    from lurebench.audit_family import family_bound, family_budget
+
+    from lurescope import audit_family
+
+    confidence = 9501  # One unused error basis point after the equal split.
+    budget = family_budget(2, confidence)
+    level = budget["site_confidence_bps"]
+    plans = [
+        _plan_unrouted(work / "first", "Museum", 10, 4, confidence_bps=level),
+        _plan_unrouted(work / "second", "Gallery", 5, 5, confidence_bps=level),
+    ]
+    family = work / "family.json"
+    registered = audit_family.register(plans, family, confidence_bps=confidence)
+    if (registered["budget"] != budget or level != 9751
+            or registered["family_sha256"] != hashlib.sha256(family.read_bytes()).hexdigest()):
+        raise ValueError("installed family registration lost its budget or pin")
+
+    _check_audit_allocation(family, registered)
+    first, first_bound = _review_unrouted(*plans[0], "b\nb\nb\nq\n")
+    second, second_bound = _review_unrouted(*plans[1], "b\nb\nb\nb\nu\n")
+    reports = [first, second]
+    # Use the scripted counts, not the reported counts, for the producer comparison.
+    expected = family_bound([
+        {"population": 10, "sample": 4, "confirmed": 0, "unresolved": 1},
+        {"population": 5, "sample": 5, "confirmed": 0, "unresolved": 1},
+    ], confidence)
+    if (expected["budget"] != budget or expected["bounds"] != [first_bound, second_bound]
+            or expected["totals"]["upper_fraction"] != {"numerator": 8, "denominator": 15}):
+        raise ValueError("installed family lost the sum of separate site limits")
+
+    summary = work / "summary.json"
+    pins = {"expected_family_sha256": registered["family_sha256"]}
+    receipt = audit_family.report(family, reports, summary, **pins)
+    raw = summary.read_bytes()
+    document = json.loads(raw)
+    if (document["schema"] != "lurescope-unrouted-family-v1"
+            or document["family_sha256"] != registered["family_sha256"]
+            or document["report_sha256"] != [pin for _, pin in reports]
+            or receipt["summary_sha256"] != hashlib.sha256(raw).hexdigest()):
+        raise ValueError("installed family summary lost its ordered pins")
+    for result in (document, receipt):
+        if (result["budget"] != budget or result["totals"] != expected["totals"]
+                or result["sources_verified"] is not False):
+            raise ValueError("installed family disagrees with LureBench or overstates trust")
+    if (audit_family.verify(family, reports, summary, **pins) != receipt
+            or summary.read_bytes() != raw):
+        raise ValueError("installed family summary did not replay unchanged")
+
+    # Keep each genuine report with its correct pin, but bind it to the wrong plan.
+    rejected = work / "mismatched.json"
+    try:
+        audit_family.report(family, reports[::-1], rejected, **pins)
+    except ValueError:
+        if rejected.exists():
+            raise ValueError("installed family published rejected reports") from None
+    else:
+        raise ValueError("installed family accepted mismatched site reports")
 
 
 def _check_review_assignments(work, dataset, scope_cli):
@@ -226,7 +531,13 @@ def main(argv=None):
                     "private-label-review", "private-trial-review", "finite-population-audit",
                 ] or any(row["status"] != "supported" for row in report["checks"])):
             raise ValueError("installed producer lacks required evaluation capabilities")
+        _check_command_guide()
         _check_label_sensitivity()
+        _check_referral_shift()
+        _check_shift_precision()
+        _check_evidence_validators()
+        _check_defender_preflight()
+        _check_defender_ranges()
     with tempfile.TemporaryDirectory(prefix="lurescope-policy-check-") as directory:
         for objective in ("max_mcc", "target_fpr", "risk_controlled_fpr"):
             policy, _ = calibration.build_policy(
@@ -534,14 +845,16 @@ def main(argv=None):
                 raise ValueError("installed trial handoff bypassed enforced policy mode")
 
     with tempfile.TemporaryDirectory(prefix="lurescope-audit-") as directory:
-        _check_unrouted(Path(directory))
+        with patch.dict(os.environ, {}, clear=True):
+            _check_unrouted(Path(directory))
+            _check_audit_family(Path(directory))
     for name, module in list(sys.modules.items()):
         if name == "lurescope" or name.startswith("lurescope."):
             location = getattr(module, "__file__", None)
             if location is None or not Path(location).resolve().is_relative_to(root):
                 raise ValueError("LureScope import escaped the installed root")
     print("PASS installed data-only scoring, regression and trial handoff replay, "
-          "private proof publication, "
+          "two-site audit replay, private proof publication, "
           "and MIME/header limits "
           "with model frameworks blocked")
     return 0

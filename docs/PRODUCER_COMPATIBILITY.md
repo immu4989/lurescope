@@ -71,6 +71,10 @@ representativeness, fairness, agency approval or successful real-world evaluatio
 
 ## Avoid an adjacent checkout masking a release gap
 
+For a matching version string but uncertain wheel identity, run the
+[offline pair rehearsal](CANDIDATE_PAIR.md). A supported candidate probe
+does not override an installed-file difference or a different lock digest.
+
 For local review only, from LureScope with a reviewed sibling LureBench checkout:
 
 ```sh

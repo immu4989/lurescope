@@ -8,7 +8,6 @@ are never copied into the integration artifacts or reports.
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import io
 import json
@@ -18,32 +17,43 @@ import re
 import secrets
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from email import policy
 from email.parser import BytesParser
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from lurebench.calibration import clopper_pearson_upper
 
 from . import service
-from .integrations import load_inbox_manifest
+from .audit_io import _pin
+from .defender_csv import (
+    MAX_CSV_BYTES,
+    MAX_CSV_FIELD_BYTES,
+    MAX_CSV_ROWS,
+    _event_signals,
+    _identifier,
+    scan,
+)
+from .inbox import MAX_INBOX_MESSAGES
+from .integrations import MAX_MANIFEST_BYTES
+from .json_limits import strict_json_loads
+from .local_io import read_regular_file
 from .shadow import (
+    MAX_LABEL_BYTES,
     ShadowDiscovery,
-    build_shadow_report,
+    _timestamp,
     discover_shadow_messages,
-    load_analyst_labels,
-    load_shadow_run,
     materialize_shadow_discovery,
+    parse_analyst_labels,
+    parse_bound_shadow_manifest,
+    parse_shadow_run,
 )
 
 DEFENDER_IMPORT_SCHEMA = "https://github.com/immu4989/lurescope/spec/defender-import/v1"
 DEFENDER_CASE_SCHEMA = "https://github.com/immu4989/lurescope/spec/defender-case/v1"
 DEFENDER_REPORT_SCHEMA = "https://github.com/immu4989/lurescope/spec/defender-report/v1"
 DECISION_RULE = "defender_attention_v1"
-MAX_CSV_BYTES = 64 * 1024 * 1024
-MAX_CSV_ROWS = 100_000
-MAX_CSV_FIELD_BYTES = 256 * 1024
-
 _CASE_ID = re.compile(r"^case-[a-f0-9]{16}$")
 _IMPORT_KEYS = {
     "schema",
@@ -79,22 +89,6 @@ _SIGNALS = (
     "delivery_location_intervened",
     "user_action_intervened",
 )
-_ACTION_INTERVENTIONS = {"blocked", "junked", "replaced"}
-_LOCATION_INTERVENTIONS = {
-    "deleted items",
-    "dropped",
-    "failed",
-    "junk folder",
-    "quarantine",
-}
-_USER_INTERVENTIONS = {
-    "blocked sender",
-    "delete",
-    "deleted",
-    "move to junk",
-    "moved to junk",
-}
-_EMPTY_THREATS = {"", "none", "no threats found", "unknown"}
 _PRIVACY_EXCLUSIONS = [
     "source_paths",
     "subjects",
@@ -151,103 +145,21 @@ def _replace_private(path: Path, payload: bytes) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _read_regular(path: Path, max_bytes: int) -> bytes:
-    if path.is_symlink():
-        raise ValueError(f"refusing symbolic-link input: {path}")
-    if not path.is_file():
-        raise FileNotFoundError(path)
-    if path.stat().st_size > max_bytes:
-        raise ValueError(f"{path.name} exceeds the {max_bytes} byte safety limit")
-    return path.read_bytes()
-
-
-def _identifier(kind: str, value: object) -> Optional[str]:
-    if not isinstance(value, str):
-        return None
-    normalized = value.strip().casefold()
-    if not normalized:
-        return None
-    return f"{kind}:{normalized}"
-
-
-def _normalized(value: object) -> str:
-    return " ".join(str(value or "").strip().casefold().split())
-
-
-def _event_signals(row: Dict[str, str]) -> Tuple[str, ...]:
-    signals: List[str] = []
-    threats = _normalized(row.get("ThreatTypes"))
-    if threats not in _EMPTY_THREATS:
-        signals.append("threat_classified")
-    actions = {
-        _normalized(row.get("DeliveryAction")),
-        _normalized(row.get("LatestDeliveryAction")),
-    }
-    if actions & _ACTION_INTERVENTIONS:
-        signals.append("delivery_action_intervened")
-    locations = {
-        _normalized(row.get("DeliveryLocation")),
-        _normalized(row.get("LatestDeliveryLocation")),
-    }
-    if locations & _LOCATION_INTERVENTIONS:
-        signals.append("delivery_location_intervened")
-    if _normalized(row.get("UserLevelAction")) in _USER_INTERVENTIONS:
-        signals.append("user_action_intervened")
-    return tuple(signals)
+def _read_regular(path: Path, max_bytes: int, *, allow_empty: bool = False) -> bytes:
+    return read_regular_file(path, maximum=max_bytes, label="Defender evidence",
+                             allow_empty=allow_empty)
 
 
 def load_defender_csv(path: Path) -> DefenderCsv:
-    """Load a bounded portal EmailEvents CSV without retaining sensitive columns."""
+    """Load private normalized message IDs and signals. Never log the result."""
     raw = _read_regular(Path(path), MAX_CSV_BYTES)
-    try:
-        decoded = raw.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise ValueError("Defender CSV must be UTF-8") from exc
-    previous_limit = csv.field_size_limit()
-    csv.field_size_limit(MAX_CSV_FIELD_BYTES)
-    try:
-        reader = csv.DictReader(io.StringIO(decoded, newline=""))
-        headers = reader.fieldnames
-        if not headers or any(not header for header in headers):
-            raise ValueError("Defender CSV has an empty or missing header")
-        if len(headers) != len(set(headers)):
-            raise ValueError("Defender CSV contains duplicate column names")
-        has_network = "NetworkMessageId" in headers
-        has_internet = "InternetMessageId" in headers
-        if not (has_network or has_internet):
-            raise ValueError(
-                "Defender CSV needs NetworkMessageId or InternetMessageId for offline pairing"
-            )
-        if "ThreatTypes" not in headers:
-            raise ValueError("Defender CSV is missing the EmailEvents ThreatTypes column")
-        if not ({"DeliveryAction", "LatestDeliveryAction"} & set(headers)):
-            raise ValueError("Defender CSV needs a delivery-action column")
-        if not ({"DeliveryLocation", "LatestDeliveryLocation"} & set(headers)):
-            raise ValueError("Defender CSV needs a delivery-location column")
+    events: List[DefenderEvent] = []
 
-        events: List[DefenderEvent] = []
-        for row_number, row in enumerate(reader, 2):
-            if row_number > MAX_CSV_ROWS + 1:
-                raise ValueError(f"Defender CSV exceeds the {MAX_CSV_ROWS} row safety limit")
-            if None in row:
-                raise ValueError(f"Defender CSV row {row_number} has more fields than headers")
-            identifiers = tuple(
-                value
-                for value in (
-                    _identifier("network", row.get("NetworkMessageId")),
-                    _identifier("internet", row.get("InternetMessageId")),
-                )
-                if value is not None
-            )
-            if not identifiers:
-                raise ValueError(f"Defender CSV row {row_number} has no message identifier")
-            events.append(DefenderEvent(row_number, identifiers, _event_signals(row)))
-    except csv.Error as exc:
-        raise ValueError(f"Defender CSV is malformed: {exc}") from exc
-    finally:
-        csv.field_size_limit(previous_limit)
-    if not events:
-        raise ValueError("Defender CSV contains no data rows")
+    def record(row_number, row, identifiers):
+        events.append(DefenderEvent(row_number, identifiers, _event_signals(row)))
+
+    has_network, has_internet = scan(raw, record, max_rows=MAX_CSV_ROWS,
+                                     field_bytes=MAX_CSV_FIELD_BYTES)
     return DefenderCsv(hashlib.sha256(raw).hexdigest(), tuple(events), has_network, has_internet)
 
 
@@ -310,9 +222,15 @@ def import_defender_shadow(
     issuer: Optional[str] = None,
     signing_key_pem: Optional[bytes] = None,
     max_messages: int = 1_000,
+    expected_csv_sha256: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Pair offline Defender events to exported messages and run Shadow Inbox."""
+    """Pair events locally. The returned run contains private mail and source paths."""
+    if expected_csv_sha256 is not None:
+        _pin(expected_csv_sha256)
     defender = load_defender_csv(Path(csv_path))
+    if (expected_csv_sha256 is not None
+            and not secrets.compare_digest(defender.source_sha256, expected_csv_sha256)):
+        raise ValueError("Defender CSV differs from the approved export")
     discovery = discover_shadow_messages(
         inputs,
         input_format=input_format,
@@ -362,7 +280,9 @@ def import_defender_shadow(
     )
     cases_path = run.output_dir / "defender-cases.jsonl"
     _write_new(cases_path, cases_payload)
-    manifest_digest = hashlib.sha256((run.output_dir / "manifest.jsonl").read_bytes()).hexdigest()
+    manifest_digest = hashlib.sha256(
+        _read_regular(run.output_dir / "manifest.jsonl", MAX_MANIFEST_BYTES)
+    ).hexdigest()
     import_record = {
         "schema": DEFENDER_IMPORT_SCHEMA,
         "schema_version": 1,
@@ -397,11 +317,32 @@ def import_defender_shadow(
 
 def load_defender_import(bundle: Path) -> Dict[str, Any]:
     path = Path(bundle) / "defender-import.json"
-    value = json.loads(_read_regular(path, 256 * 1024))
+    return parse_defender_import(_read_regular(path, 256 * 1024))
+
+
+def parse_defender_import(payload: bytes) -> Dict[str, Any]:
+    """Validate the exact bytes retained for the import digest."""
+    if len(payload) > 256 * 1024:
+        raise ValueError("Defender import exceeds its bounded size")
+    value = strict_json_loads(payload)
     if not isinstance(value, dict) or set(value) != _IMPORT_KEYS:
         raise ValueError("defender-import.json violates the v1 privacy allowlist")
-    if value.get("schema") != DEFENDER_IMPORT_SCHEMA or value.get("schema_version") != 1:
+    if (value["schema"] != DEFENDER_IMPORT_SCHEMA
+            or type(value["schema_version"]) is not int or value["schema_version"] != 1):
         raise ValueError("defender-import.json is not a Defender import v1")
+    stamp = value["generated_at"]
+    if not isinstance(stamp, str) or not re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}"
+        r"(?:\.[0-9]+)?(?:[Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])",
+        stamp,
+    ):
+        raise ValueError("invalid Defender import timestamp")
+    try:
+        instant = datetime.fromisoformat(stamp.upper())
+    except ValueError:
+        raise ValueError("invalid Defender import timestamp") from None
+    if instant.tzinfo is None:
+        raise ValueError("invalid Defender import timestamp")
     if value.get("decision_rule") != DECISION_RULE:
         raise ValueError("defender-import.json uses an unsupported decision rule")
     for key in ("source_csv_sha256", "shadow_manifest_sha256", "cases_sha256"):
@@ -419,6 +360,9 @@ def load_defender_import(bundle: Path) -> Dict[str, Any]:
         count = value.get(key)
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             raise ValueError(f"defender-import.json {key} is invalid")
+    if not (1 <= value["source_row_count"] <= MAX_CSV_ROWS
+            and 1 <= value["message_count"] <= MAX_INBOX_MESSAGES):
+        raise ValueError("Defender import counts outside the supported limits")
     if value["source_row_count"] != (
         value["matched_source_row_count"] + value["unmatched_source_row_count"]
     ):
@@ -434,33 +378,44 @@ def load_defender_import(bundle: Path) -> Dict[str, Any]:
         not isinstance(identifiers, dict)
         or set(identifiers) != {"network_message_id", "internet_message_id"}
         or any(not isinstance(item, bool) for item in identifiers.values())
+        or not any(identifiers.values())
     ):
         raise ValueError("defender-import.json identifier columns are invalid")
     privacy_value = value.get("privacy")
-    if privacy_value != {
-        "identifiers_joined_in_memory_only": True,
-        "excluded_fields": _PRIVACY_EXCLUSIONS,
-    }:
+    if (not isinstance(privacy_value, dict)
+            or privacy_value.keys() != {"identifiers_joined_in_memory_only", "excluded_fields"}
+            or privacy_value["identifiers_joined_in_memory_only"] is not True
+            or privacy_value["excluded_fields"] != _PRIVACY_EXCLUSIONS):
         raise ValueError("defender-import.json privacy declaration is invalid")
     return value
 
 
 def load_defender_cases(bundle: Path, import_record: Dict[str, Any]) -> List[Dict[str, Any]]:
-    path = Path(bundle) / import_record["cases_file"]
-    payload = _read_regular(path, 4 * 1024 * 1024)
+    path = Path(bundle) / "defender-cases.jsonl"
+    return parse_defender_cases(_read_regular(path, 4 * 1024 * 1024), import_record)
+
+
+def parse_defender_cases(payload: bytes, import_record: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Reproduce matching counts from the bytes bound to a validated import."""
+    if len(payload) > 4 * 1024 * 1024:
+        raise ValueError("Defender cases exceed their bounded size")
     if not secrets.compare_digest(
         hashlib.sha256(payload).hexdigest(), import_record["cases_sha256"]
     ):
         raise ValueError("defender-cases.jsonl no longer matches its import binding")
     cases = []
     known: Set[str] = set()
-    for line_number, line in enumerate(payload.decode("utf-8").splitlines(), 1):
-        if not line.strip():
-            continue
-        value = json.loads(line)
+    for line_number, line in enumerate(io.BytesIO(payload), 1):
+        line = line.removesuffix(b"\n")
+        if not line.strip(b" \t\r"):
+            raise ValueError("blank Defender case record")
+        if len(cases) >= import_record["message_count"]:
+            raise ValueError("Defender case count exceeds the import")
+        value = strict_json_loads(line)
         if not isinstance(value, dict) or set(value) != _CASE_KEYS:
             raise ValueError(f"Defender case line {line_number} violates the v1 allowlist")
-        if value.get("schema") != DEFENDER_CASE_SCHEMA or value.get("schema_version") != 1:
+        if (value["schema"] != DEFENDER_CASE_SCHEMA
+                or type(value["schema_version"]) is not int or value["schema_version"] != 1):
             raise ValueError(f"Defender case line {line_number} has an unsupported schema")
         case_id = value.get("case_id")
         if not isinstance(case_id, str) or not _CASE_ID.fullmatch(case_id) or case_id in known:
@@ -468,9 +423,9 @@ def load_defender_cases(bundle: Path, import_record: Dict[str, Any]) -> List[Dic
                 f"Defender case line {line_number} has an invalid or duplicate case_id"
             )
         known.add(case_id)
-        if value.get("processing_status") not in {"processed", "error"}:
+        if value.get("processing_status") not in ("processed", "error"):
             raise ValueError(f"Defender case line {line_number} has an invalid processing status")
-        if value.get("match_status") not in {"matched", "unmatched"}:
+        if value.get("match_status") not in ("matched", "unmatched"):
             raise ValueError(f"Defender case line {line_number} has an invalid match status")
         matched_rows = value.get("matched_event_rows")
         if isinstance(matched_rows, bool) or not isinstance(matched_rows, int) or matched_rows < 0:
@@ -478,19 +433,35 @@ def load_defender_cases(bundle: Path, import_record: Dict[str, Any]) -> List[Dic
         signals = value.get("signals")
         if (
             not isinstance(signals, list)
+            or any(not isinstance(signal, str) for signal in signals)
             or signals != sorted(set(signals))
             or not set(signals) <= set(_SIGNALS)
         ):
             raise ValueError(f"Defender case line {line_number} has invalid signals")
         if value["match_status"] == "matched":
-            if matched_rows < 1 or value.get("native_attention") != bool(signals):
+            if matched_rows < 1 or value.get("native_attention") is not bool(signals):
                 raise ValueError(f"Defender case line {line_number} has inconsistent matching")
         elif matched_rows != 0 or value.get("native_attention") is not None or signals:
             raise ValueError(f"Defender case line {line_number} has inconsistent non-matching")
         cases.append(value)
     if len(cases) != import_record["message_count"]:
         raise ValueError("Defender case count does not match defender-import.json")
+    if (sum(row["matched_event_rows"] for row in cases)
+            != import_record["matched_source_row_count"]
+            or sum(row["match_status"] == "matched" for row in cases)
+            != import_record["matched_message_count"]):
+        raise ValueError("Defender case matching totals disagree with the import")
     return cases
+
+
+def _validate_alignment(run, import_record, cases, entries_by_id):
+    if run["generated_at"] != import_record["generated_at"]:
+        raise ValueError("Defender import does not match the Shadow run timestamp")
+    if set(entries_by_id) != {case["case_id"] for case in cases}:
+        raise ValueError("Defender cases do not cover exactly the bound Shadow manifest")
+    if any(entries_by_id[case["case_id"]]["status"] != case["processing_status"]
+           for case in cases):
+        raise ValueError("Defender case status disagrees with the Shadow manifest")
 
 
 def _confusion() -> Dict[str, int]:
@@ -529,26 +500,64 @@ def _performance(counts: Dict[str, int], confidence: float) -> Dict[str, Optiona
     }
 
 
+@dataclass(frozen=True)
+class _Evidence:
+    imported: dict
+    cases: list
+    entries: dict
+    revisions: list
+    labels: dict
+    bindings: dict
+    recheck: Callable[[], None]
+
+
+def _capture(bundle: Path, *, private=False) -> _Evidence:
+    """Parse and bind the same bounded buffers; reject observed changes."""
+    limits = {
+        "defender-import.json": 256 * 1024, "defender-cases.jsonl": 4 * 1024 * 1024,
+        "shadow-run.json": 2 * 1024 * 1024, "summary.json": 2 * 1024 * 1024,
+        "manifest.jsonl": MAX_MANIFEST_BYTES, "analyst-labels.jsonl": MAX_LABEL_BYTES,
+    }
+
+    def read(name):
+        return read_regular_file(bundle / name, maximum=limits[name], private=private,
+                                 allow_empty=name == "analyst-labels.jsonl")
+
+    raw = {name: read(name) for name in limits}
+    imported = parse_defender_import(raw["defender-import.json"])
+    cases = parse_defender_cases(raw["defender-cases.jsonl"], imported)
+    run = parse_shadow_run(raw["shadow-run.json"])
+    manifest = raw["manifest.jsonl"]
+    digest = hashlib.sha256(manifest).hexdigest()
+    if not secrets.compare_digest(digest, imported["shadow_manifest_sha256"]):
+        raise ValueError("Shadow manifest no longer matches the Defender import binding")
+    entries = parse_bound_shadow_manifest(manifest, raw["summary.json"], run)
+    by_id = {entry["case_id"]: entry for entry in entries}
+    _validate_alignment(run, imported, cases, by_id)
+    processed = {row["case_id"] for row in entries if row["status"] == "processed"}
+    log = raw["analyst-labels.jsonl"]
+    revisions, labels = parse_analyst_labels(log, allowed_case_ids=processed)
+    # Retain only the pins for the final recheck, not the six raw buffers.
+    pins = {name: hashlib.sha256(source).hexdigest() for name, source in raw.items()
+            if name != "manifest.jsonl"}
+    pins["manifest.jsonl"] = digest
+    bindings = {"defender_import_sha256": pins["defender-import.json"],
+                "shadow_manifest_sha256": digest, "labels_sha256": pins["analyst-labels.jsonl"]}
+
+    def recheck():
+        for name, expected in pins.items():
+            if hashlib.sha256(read(name)).hexdigest() != expected:
+                raise ValueError("Defender evidence changed during processing")
+
+    return _Evidence(imported, cases, by_id, revisions, labels, bindings, recheck)
+
+
 def build_defender_report(bundle: Path, confidence: float = 0.95) -> Dict[str, Any]:
     if not math.isfinite(confidence) or not 0.8 <= confidence <= 0.999:
         raise ValueError("confidence must be between 0.8 and 0.999")
-    bundle = Path(bundle)
-    shadow = build_shadow_report(bundle)  # validates all Shadow bindings first
-    run = load_shadow_run(bundle)
-    import_record = load_defender_import(bundle)
-    cases = load_defender_cases(bundle, import_record)
-    manifest_path = bundle / str(run["manifest"])
-    manifest_digest = hashlib.sha256(_read_regular(manifest_path, 4 * 1024 * 1024)).hexdigest()
-    if not secrets.compare_digest(manifest_digest, import_record["shadow_manifest_sha256"]):
-        raise ValueError("Shadow manifest no longer matches the Defender import binding")
-    entries = load_inbox_manifest(manifest_path)
-    entries_by_id = {entry["case_id"]: entry for entry in entries}
-    if set(entries_by_id) != {case["case_id"] for case in cases}:
-        raise ValueError("Defender cases do not cover exactly the bound Shadow manifest")
-    processed_ids = {case["case_id"] for case in cases if case["processing_status"] == "processed"}
-    revisions, labels = load_analyst_labels(
-        bundle / str(run["labels"]), allowed_case_ids=processed_ids
-    )
+    evidence = _capture(Path(bundle))
+    import_record, cases = evidence.imported, evidence.cases
+    entries_by_id, revisions, labels = evidence.entries, evidence.revisions, evidence.labels
 
     native_confusion = _confusion()
     lurescope_confusion = _confusion()
@@ -585,26 +594,17 @@ def build_defender_report(bundle: Path, confidence: float = 0.95) -> Dict[str, A
         )
         paired[key] += 1
 
-    import_digest = hashlib.sha256(
-        _read_regular(bundle / "defender-import.json", 256 * 1024)
-    ).hexdigest()
-    return {
+    result = {
         "schema": DEFENDER_REPORT_SCHEMA,
         "schema_version": 1,
-        "generated_at": shadow["generated_at"],
+        "generated_at": _timestamp(),
         "privacy": {
             "aggregate_only": True,
             "contains_case_identifiers": False,
             "contains_message_identifiers": False,
             "excluded_fields": _PRIVACY_EXCLUSIONS,
         },
-        "bindings": {
-            "defender_import_sha256": import_digest,
-            "shadow_manifest_sha256": manifest_digest,
-            "labels_sha256": hashlib.sha256(
-                _read_regular(bundle / str(run["labels"]), 4 * 1024 * 1024)
-            ).hexdigest(),
-        },
+        "bindings": evidence.bindings,
         "cohort": {
             "messages": import_record["message_count"],
             "matched_messages": import_record["matched_message_count"],
@@ -653,6 +653,8 @@ def build_defender_report(bundle: Path, confidence: float = 0.95) -> Dict[str, A
             "per_metric_confidence_not_simultaneous_confidence",
         ],
     }
+    evidence.recheck()
+    return result
 
 
 def render_defender_report_markdown(report: Dict[str, Any]) -> str:
