@@ -95,6 +95,7 @@ def test_plain_groups_and_summaries_match_deterministic_json(capsys, args):
     ("export sarif", "mandate"),
     ("referral", "referral-shift"),
     ("offline", "commands"),
+    ("print scorecard", "scorecard-report"),
 ])
 def test_task_search_returns_all_visible_hits_and_synonyms(capsys, query, required):
     rows = _rows(capsys)

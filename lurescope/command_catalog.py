@@ -159,6 +159,12 @@ ENTRIES = (
         "fraud victim recovery steps report phishing bilingual html",
     ),
     (
+        "scorecard-report",
+        "Guides and help",
+        "Turn existing v2 scorecard JSON into a private offline HTML report.",
+        "print render results robustness evasion coverage abstentions bounds visualization",
+    ),
+    (
         "identity",
         "Identity and access",
         "Check how identity changes affect direct and delegated access.",
@@ -271,5 +277,23 @@ ENTRIES = (
         "Reviews and audits",
         "Label assigned fraud cases offline in a private terminal.",
         "human analyst manual judgments annotate resume response",
+    ),
+    (
+        "review-delay",
+        "Reviews and audits",
+        "Count late or overdue reviews in a private cohort and export period totals.",
+        "audit timeliness deadlines backlog queues service targets wait times",
+    ),
+    (
+        "review-outage",
+        "Reviews and audits",
+        "Replay one review outage and compare committed and surge recovery.",
+        "staffing capacity deadlines continuity delays standby backlog queue",
+    ),
+    (
+        "verify-review-plan",
+        "Reviews and audits",
+        "Verify whether a staffing plan uses the fewest extra review slots.",
+        "minimum standby capacity schedule service queue deadlines backlog delay audit",
     ),
 )

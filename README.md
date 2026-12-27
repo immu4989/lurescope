@@ -111,6 +111,9 @@ resource, not a government service.
 | Score an approved request without receiving the assessor's labels | [Offline repeated-trial handoff evaluator](docs/EXTERNAL_PREDICTIONS.md#score-a-label-withheld-trial-request-offline-unreleased) **(unreleased)** |
 | Evaluate an inbox before enabling enforcement | [Shadow Inbox](#shadow-inbox-measure-before-enforcement) |
 | Check missed fraud and legitimate referrals when some cases are unresolved | [Try the offline worksheet](docs/ROUTING_AUDIT.md#try-eight-aggregate-values) or [audit both queues together](docs/ROUTING_AUDIT.md) **(unreleased)** |
+| Count reviews that missed their deadline, including overdue open cases | [Measure delay locally and export period totals without case IDs](docs/REVIEW_DELAY.md) **(unreleased)** |
+| Check a proposed review schedule before committing staff | [Verify the minimum extra capacity or an unavoidable shortage](docs/REVIEW_PLAN.md) **(unreleased)** |
+| What happens if the review queue goes offline? | [Replay a disruption and see the first missed deadline and peak backlog](docs/REVIEW_OUTAGE.md) **(unreleased)** |
 | Compare policies that send different cases to review, even at the same volume | [Check quotas](docs/REFERRAL_SHIFT.md#check-precision-before-the-draw) and [sample only changed referrals](docs/REFERRAL_SHIFT.md) **(unreleased)** |
 | Check whether missing Microsoft Defender matches or labels could reverse a comparison | [Full-cohort offline impact check](docs/MICROSOFT_DEFENDER_OFFLINE.md#5-check-the-effect-of-missing-decisions-unreleased) **(unreleased)** |
 | Check Defender export timing and missing fields before opening mail | [Inspect a CSV and pin it for import](docs/MICROSOFT_DEFENDER_OFFLINE.md#check-the-export-before-opening-mail-unreleased) **(unreleased)** |
@@ -865,6 +868,12 @@ The figures below are historical results. Unreleased generators now preserve
 abstentions, distinguish unresolved rates from zero, and report explicit
 denominators and logical bounds. See [the measurement contract and migration
 limits](docs/SCORECARD_MEASUREMENT.md); no published figure was recomputed here.
+
+**Already have v2 scorecard JSON?** In this checkout, run
+`lurescope scorecard-report card.json --out review.html` for a printable
+[offline comparison](docs/SCORECARD_REPORT.md). It checks counts and rates,
+keeps missing outcomes visible and hides names by default. Rendering needs
+no `viz` extra, provider key or rescoring. Legacy figures below are not v2 inputs.
 
 Before evaluating a new dataset, run `python scripts/robustness_scorecard.py
 --data /path/to/corpus.jsonl --validate-corpus` (as one line). Both scorecard CLIs

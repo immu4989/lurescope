@@ -11,6 +11,17 @@ import stat
 from pathlib import Path
 
 
+def artifact_path(name: str, suffix: str) -> Path:
+    """Validate local artifact syntax. The caller must also check the filesystem."""
+    path = Path(name)
+    if (
+        not name.isprintable() or ":" in name or name.startswith(("//", "\\\\"))
+        or ".." in path.parts or path.suffix != suffix or not name.endswith(suffix)
+    ):
+        raise ValueError("expected a local file")
+    return path
+
+
 def _identity(info: os.stat_result) -> tuple:
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 

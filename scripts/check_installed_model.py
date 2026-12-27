@@ -136,6 +136,78 @@ def _check_command_guide():
         raise ValueError("installed command search missed the unrouted audit")
 
 
+def _check_review_delay():
+    from lurescope.cli import main
+    from lurescope.review_outage import review_outage
+    from lurescope.review_schedule import verify_plan
+
+    scenario = {"schema": "lure-review-capacity-v1", "within": 1, "periods": [
+        {"arrived": a, "base": b, "standby": s}
+        for a, b, s in [(0, 3, 0), (3, 1, 0), (0, 1, 0)]
+    ]}
+    plan = {"schema": "lure-review-plan-v1", "within": 1, "periods": 3, "arrived": 3,
+            "feasible": False, "minimum_added": None, "schedule": None,
+            "bottleneck": {"start": 1, "end": 2, "required": 3, "available": 2, "shortfall": 1}}
+    if verify_plan(scenario, plan)["shortfall"] != 1:
+        raise ValueError("installed verifier lost the overloaded period")
+
+    scenario["periods"][1].update(base=3)
+    scenario["periods"][2].update(standby=2)
+    plan.update(feasible=True, minimum_added=0, bottleneck=None, schedule=[
+        {"closed": n, "open": 0, "added": 0} for n in (0, 3, 0)
+    ])
+    replay = review_outage(scenario, plan, start=1, length=1)
+    if replay["committed"]["due_shortfall"] != 2 or not replay["surge"]["met"]:
+        raise ValueError("installed outage replay lost the standby recovery")
+
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp).resolve()
+        source, output = folder / "cohort.json", folder / "counts.json"
+        cases = [{"id": f"{k:032x}", "arrived": i, "closed": j}
+                 for k, (i, j) in enumerate([(0, 1), (0, 2), (1, 2), (1, None)])]
+        raw = json.dumps({"schema": "lurescope-review-cohort-v1", "periods": 3, "within": 1,
+                          "target_bps": 7500, "cases": cases}).encode()
+        source.write_bytes(raw)
+        source.chmod(0o600)
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = main(["review-delay", str(source), "--expected-sha256",
+                           hashlib.sha256(raw).hexdigest(), "--counts-out", str(output)])
+        if status:
+            raise ValueError("installed review delay failed")
+        result = json.loads(stdout.getvalue())
+        if (result["on_time"] != 2 or result["overdue_open"] != 1
+                or result["target_status"] != "missed"
+                or result["counts_sha256"] != hashlib.sha256(output.read_bytes()).hexdigest()
+                or result["counts_sha256"] !=
+                "02a965fc2e63cfd3886cfe3b10f9cca42a017f67e862b9fc635caafd1fffc8d8"):
+            raise ValueError("installed review delay changed the reference counts")
+
+
+def _check_scorecard_report():
+    """Keep uncertain, private v2 observations usable in an installed wheel."""
+    from lurescope.cli import main
+    from lurescope.scorecard_metrics import MEASUREMENT_VERSION, clean_summary, summarize_attacked
+
+    _, row = clean_summary([.8, .9, .7], .5)
+    row["attacks"] = {"private-test": summarize_attacked([.2, .8, None], .5)}
+    data = {"measurement_version": MEASUREMENT_VERSION, "n_fraud": 3, "threshold": .5,
+            "attacks": ["private-test"], "detectors": {"private-detector": row}}
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp).resolve()
+        source, output = folder / "card.json", folder / "review.html"
+        source.write_bytes(json.dumps(data).encode())
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+            status = main(["scorecard-report", str(source), "--out", str(output)])
+        if status:
+            raise ValueError("installed v2 report failed")
+        html = output.read_bytes()
+        if (json.loads(buf.getvalue())["html_sha256"] != hashlib.sha256(html).hexdigest()
+                or b"private-" in html or "33.3%–66.7%".encode() not in html):
+            raise ValueError("installed v2 report lost bounds, provenance or privacy")
+
+
 def _check_referral_shift():
     """Equal referral volume can hide a change in the cases referred."""
     from lurescope.shift_bounds import referral_shift
@@ -532,6 +604,8 @@ def main(argv=None):
                 ] or any(row["status"] != "supported" for row in report["checks"])):
             raise ValueError("installed producer lacks required evaluation capabilities")
         _check_command_guide()
+        _check_review_delay()
+        _check_scorecard_report()
         _check_label_sensitivity()
         _check_referral_shift()
         _check_shift_precision()

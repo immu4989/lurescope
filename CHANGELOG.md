@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- `review-outage` replays an interruption against a verified schedule and
+  compares missed deadlines and backlog under two recovery plans.
+
+- `verify-review-plan` independently checks whether a proposed schedule
+  meets every deadline with minimal extra slots or proves a shortage.
+
+- `review-delay` counts overdue open cases and late closures in a pinned
+  private register. Optional ID-free period totals work with LureBench.
+
+- Installed profile v2 detects changes to the root distribution's Python
+  requirements, extras and dependencies even when versions agree. Retain
+  v1 evidence for explicit replay with `--legacy-inspect-v1`.
+
+- Render a private, printable report from existing v2 scorecard JSON with
+  `scorecard-report`. It checks metric consistency and separates unscored
+  cases from zero evasion without requiring Pillow, a server or scoring.
+
 - Defender preflight and import now decode the bounded CSV incrementally.
   Both reject records over 512 columns or 4,194,304 characters, including
   quotes, separators and line endings.

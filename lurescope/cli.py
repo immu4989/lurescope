@@ -33,10 +33,18 @@ def _read_public_key(path: Optional[str]) -> Optional[bytes]:
     return read_regular_file(Path(path), maximum=64 * 1024, label="public key")
 
 
+class _ServerParser(argparse.ArgumentParser):
+    def error(self, message):
+        # A mistyped private command also reaches this fallback. Never
+        # echo the unknown command, evidence paths or digest arguments.
+        super().error("invalid command or server options; see lurescope --help")
+
+
 def _serve(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(
+    parser = _ServerParser(
         prog="lurescope", formatter_class=argparse.RawDescriptionHelpFormatter,
         usage="lurescope [SERVER OPTIONS] | lurescope COMMAND [OPTIONS]",
+        allow_abbrev=False, add_help=list(argv) in (["--help"], ["-h"]),
         description=(
             "Inspect suspicious messages and evaluate fraud controls.\n\n"
             "Find a task without starting the server:\n"
@@ -4303,6 +4311,22 @@ def main(argv=None) -> int:
         from .response_guide import referral_worksheet_main
 
         return referral_worksheet_main(args[1:])
+    if args and args[0] == "scorecard-report":
+        from .scorecard_report_cli import main as scorecard_report_main
+
+        return scorecard_report_main(args[1:])
+    if args and args[0] == "review-delay":
+        from .review_delay_cli import main as review_delay_main
+
+        return review_delay_main(args[1:])
+    if args and args[0] == "review-outage":
+        from .review_schedule_cli import outage_main
+
+        return outage_main(args[1:])
+    if args and args[0] == "verify-review-plan":
+        from .review_schedule_cli import main as verify_schedule
+
+        return verify_schedule(args[1:])
     if args and args[0] == "check-review-transfer":
         from .review_transfer import main as transfer_main
 

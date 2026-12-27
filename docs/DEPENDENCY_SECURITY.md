@@ -2,8 +2,10 @@
 
 ## Optional rendering and retained alerts — 25 December 2026
 
-Use the core API or JSON/Markdown scorecards when PNG output is unnecessary.
-Keep `viz` in a separate environment if rendering is required. A previously
+Use the core API, JSON/Markdown scorecards or the offline
+[HTML scorecard report](SCORECARD_REPORT.md) when PNG output is unnecessary.
+The HTML report does not import Pillow or Matplotlib. This is an alternative,
+not a patch. Keep `viz` in a separate environment for PNG output. A previously
 installed package may remain present; check the actual environment separately.
 For a proposed lock, [compare core and visualization profiles](DEPENDENCY_AUDIT.md#compare-core-and-optional-dependency-profiles-offline)
 without installing either one.
