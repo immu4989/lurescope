@@ -35,7 +35,12 @@ def _count(maximum: int, minimum: int = 1):
     def parse(value: str) -> int:
         if not value.isascii() or not value.isdecimal():
             raise ValueError
-        number = int(value)
+        # Bound conversion by significant digits, independent of Python's
+        # configurable decimal-string limit or the amount of zero padding.
+        digits = value.lstrip("0") or "0"
+        if len(digits) > len(str(maximum)):
+            raise ValueError
+        number = int(digits)
         if not minimum <= number <= maximum:
             raise ValueError
         return number

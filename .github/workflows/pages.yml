@@ -40,6 +40,7 @@ jobs:
           cp lurescope/static/index.html _site/404.html
           cp lurescope/static/response.html _site/static/response.html
           cp lurescope/static/referrals.html _site/static/referrals.html
+          cp lurescope/static/review.html _site/static/review.html
           cp lurescope/static/browser-engine.js _site/static/browser-engine.js
           cp lurescope/static/label-evidence.js _site/static/label-evidence.js
           cp lurescope/static/evidence-explorer.js _site/static/evidence-explorer.js

@@ -1610,6 +1610,36 @@ kept the authoritative pins or correctly cleared the cases.
   pair passed the compatibility probe, but the LureBench wheel was not
   the published artifact pinned in the lock. The release gate stayed closed.
 
+## Workload, opening inventory and carryover
+
+- Synthetic [burst](REVIEW_BURST.md) replays checked single and
+  distributed extra arrivals against LureBench. The separate
+  [advance reservation](REVIEW_RESERVE.md) proof checks paid intervals
+  and every deadline, not only the full-horizon slot total.
+- The [offline worksheet](REVIEW_WORKSHEET.md) passed independent
+  JavaScript FIFO tests and 415 synthetic scenarios in Python/Node.
+  The browser suite passed 272 tests. Local Chrome layout checks used
+  synthetic data at 320, 390, 768 and 1,340 CSS pixels. These checks are
+  not an accessibility audit or a claim of assistive technology support.
+- [Opening inventory](REVIEW_WINDOW.md) comparisons covered 6,097
+  synthetic linked histories. [Rollover](REVIEW_ROLLOVER.md) comparisons
+  used 200 seeded histories plus a pinned CLI round trip. Actual source
+  adjacency, stable identity, original timestamps, transfers and retention
+  require independent review. No production registers were processed.
+
+## Payment referral comparisons
+
+- The [private comparison](PAYMENT_EXPOSURE.md) was checked on synthetic
+  registers. Paired tests compared the unconditioned results with the
+  grouped implementation on 147 small portfolios and a 10,000-payment
+  register, checking ID-free export and exact-byte digest binding.
+- The optional count-conditioned check tested containment rather than
+  equality after amounts were grouped. Tests include a sign reversal
+  possible for the cells but not for the linked register. The local
+  payment checks passed with the matching LureBench checkout and
+  warnings treated as errors (237 tests). No real payment data, savings
+  or changes to eligibility were evaluated.
+
 ## Remaining external work
 
 Independent external pilot validation and coordinated producer/consumer release

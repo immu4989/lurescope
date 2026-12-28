@@ -52,6 +52,8 @@ payments, access permissions, or security policy based solely on a passing repor
 | Check what may have been missed | [Random audit of the unrouted queue](UNROUTED_AUDIT.md), with unresolved reviews included | Complete frozen frame, witnessed single draw, independently retained pins, authorized case linkage and sound adjudication |
 | Examine both missed cases and the burden of false alarms | [Reconcile referral and low-tier reviews](ROUTING_AUDIT.md) | Retain every incomplete review, check both label directions and investigate excluded failures separately; referrals are not final actions |
 | Check timeliness alongside fraud controls | [Measure review delay](REVIEW_DELAY.md) with overdue cases included | Agree on the clock, final closure and target before measuring; reconcile the complete queue and distinguish review delay from payment delay |
+| Reconcile unfinished cases between reports | [Opening inventory](REVIEW_WINDOW.md) and [two-window handoff](REVIEW_ROLLOVER.md) | Independently verify adjacency, identity continuity, prior closures, reopens and transfers; matching counts do not prove identity |
+| Budget review capacity before a surge | [Offline worksheet](REVIEW_WORKSHEET.md) and [reservation proof](REVIEW_RESERVE.md) | Verify the empty-start assumption, available staff, actual handling times, and authority to book standby; a slot is not a person |
 | Combine offices that sample at different rates | [Register and replay a family audit](AUDIT_FAMILY.md) using aggregate documents | Establish disjoint frames and one protocol before sampling; require every office and verify each site's evidence locally |
 | Share minimized, verifiable observations | [Federal Email Assurance](FEDERAL_EMAIL_ASSURANCE.md), signed receipts, offline SIEM exports | Trusted key distribution, retention/access rules, approved recipients and independent interpretation |
 | Decide whether to proceed | Gate result and explicit limitations | Human decision, rollback plan, monitored trial, incident ownership, lifecycle funding and external security review |
@@ -75,6 +77,39 @@ study, then compare the replay digest to the protected record. Never use the
 raw review bundle as a label-blind supplier handoff.
 Hashes are not authentication, anonymization, or trusted timestamps. OSCAL exports
 are limited observations, not control-satisfaction or authorization decisions.
+
+## Example: fewer missed payments, more value outside review
+
+A fraud team comparing two referral policies could count one fewer missed
+fraud case yet leave an additional $470 in face value outside review. The
+[synthetic payment comparison](PAYMENT_EXPOSURE.md) shows how that happens.
+Use a fixed payment register, not a count of related emails. Reconcile it
+to an independently approved population and amount total first. Keep unknown
+decisions and unresolved labels visible. A second reviewer can recompute
+the bounds from grouped counts and cents without receiving payment IDs.
+Exact totals may still identify a payment; obtain approval before sharing.
+
+[GAO distinguishes improper payments from fraud](https://www.gao.gov/products/gao-24-106608).
+[Treasury explains that Do Not Pay matches inform, but do not make, payment
+determinations](https://fiscal.treasury.gov/payment-integrity/do-not-pay-dnp/help-center).
+Neither a match nor an improper-payment flag is a fraud label. This offline
+example does not query a government system, decide eligibility or measure
+losses, recoveries or savings.
+
+## Example: a backlog crosses a reporting boundary
+
+[GAO-26-108116](https://www.gao.gov/products/gao-26-108116) describes the IRS
+correspondence backlog and competing service demands. That is a reason
+to test how a queue is measured, not evidence that this model fits IRS
+operations. Neither the examples nor their deadline rules come from IRS.
+
+Start with two synthetic reports. Check original case ages and whether every
+open case appears once in the next register. If the handoff fails, investigate
+the source export, transfers, changes in identifiers and reopened cases before
+reporting a rate. Keep already-overdue cases visible but separate from new
+misses. Use the joint report when the next window's denominator would omit
+cases completed early. A complete inventory still does not measure waiting
+time before intake or the effects of a review on someone receiving a service.
 
 ## Implemented reliability work
 

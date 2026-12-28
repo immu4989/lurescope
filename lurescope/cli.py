@@ -4311,10 +4311,26 @@ def main(argv=None) -> int:
         from .response_guide import referral_worksheet_main
 
         return referral_worksheet_main(args[1:])
+    if args and args[0] == "review-worksheet":
+        from .response_guide import review_worksheet_main
+
+        return review_worksheet_main(args[1:])
     if args and args[0] == "scorecard-report":
         from .scorecard_report_cli import main as scorecard_report_main
 
         return scorecard_report_main(args[1:])
+    if args and args[0] == "payment-exposure":
+        from .payment_exposure_cli import main as payment_exposure_main
+
+        return payment_exposure_main(args[1:])
+    if args and args[0] == "reconcile-payments":
+        from .payment_reconcile_cli import main as reconcile_payments_main
+
+        return reconcile_payments_main(args[1:])
+    if args and args[0] == "review-burst":
+        from .review_schedule_cli import burst_main
+
+        return burst_main(args[1:])
     if args and args[0] == "review-delay":
         from .review_delay_cli import main as review_delay_main
 
@@ -4323,6 +4339,14 @@ def main(argv=None) -> int:
         from .review_schedule_cli import outage_main
 
         return outage_main(args[1:])
+    if args and args[0] == "review-rollover":
+        from .review_delay_cli import rollover_main
+
+        return rollover_main(args[1:])
+    if args and args[0] == "verify-review-reserve":
+        from .review_schedule_cli import reserve_main
+
+        return reserve_main(args[1:])
     if args and args[0] == "verify-review-plan":
         from .review_schedule_cli import main as verify_schedule
 

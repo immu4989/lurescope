@@ -94,6 +94,8 @@ def test_plain_groups_and_summaries_match_deterministic_json(capsys, args):
     ("export sarif", "identity"),
     ("export sarif", "mandate"),
     ("referral", "referral-shift"),
+    ("payment dollars", "payment-exposure"),
+    ("payment gaps", "reconcile-payments"),
     ("offline", "commands"),
     ("print scorecard", "scorecard-report"),
 ])

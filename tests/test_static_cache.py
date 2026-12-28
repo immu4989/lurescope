@@ -59,10 +59,10 @@ def test_label_evidence_requires_exactly_one_script_reference(tmp_path, occurren
         stamp.stamped_html(tmp_path)
 
 
-def test_pages_assembly_copies_every_stamped_script():
+def test_pages_assembly_copies_every_stamped_script_and_offline_page():
     workflow = (ROOT / ".github/workflows/pages.yml").read_text(encoding="utf-8")
     commands = {line.strip() for line in workflow.splitlines()}
-    for name in stamp.SCRIPTS:
+    for name in (*stamp.SCRIPTS, "response.html", "referrals.html", "review.html"):
         assert f"cp lurescope/static/{name} _site/static/{name}" in commands
 
 

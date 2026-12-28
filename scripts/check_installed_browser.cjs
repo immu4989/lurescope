@@ -39,6 +39,28 @@ const {rates} = vm.runInContext(`routingBounds({
 assert.deepEqual({...rates.recall.low}, {numerator: 9, denominator: 34});
 assert.deepEqual({...rates.false_positive_rate.high}, {numerator: 41, denominator: 466});
 
+const review = fs.readFileSync(path.join(assets, "review.html"));
+assert.ok(review.equals(fs.readFileSync(path.join(checkout, "lurescope/static/review.html"))),
+  "Installed review worksheet differs from the checkout");
+assert.match(lab, /<a\b[^>]*\shref=["']static\/review\.html["']/, "Missing lab link to review worksheet");
+const reviewCore = review.toString("utf8").match(/<script id="reviewCore">([\s\S]*?)<\/script>/);
+assert.ok(reviewCore, "Missing review worksheet core");
+const reviewContext = vm.createContext({});
+vm.runInContext(reviewCore[1], reviewContext, {filename: "review.html#reviewCore"});
+const counts = "2,2,0\n2,2,2\n0,0,0";
+const plan = reviewContext.reviewReserve(counts, "1", "2");
+assert.equal(plan.feasible, true);
+assert.equal(plan.minimum_reserved, 2);
+assert.deepEqual([...plan.reserved], [0, 2, 0]);
+assert.equal(plan.guaranteed_extra, 2);
+assert.equal(plan.first_binding_deadline, 2);
+assert.equal(plan.bottleneck, null);
+const shortage = reviewContext.reviewReserve(counts, "1", "3");
+assert.equal(shortage.feasible, false);
+assert.equal(shortage.minimum_reserved, null);
+assert.equal(shortage.reserved, null);
+assert.equal(shortage.bottleneck.shortfall, 1);
+
 const model = JSON.parse(fs.readFileSync(path.join(assets, "model.json"), "utf8"));
 const engine = require(path.join(assets, "browser-engine.js"));
 engine.setModel(model);
@@ -312,4 +334,4 @@ assert.equal(proofSummary.signature.authenticated, false);
 assert.ok(proofSummary.warnings.some(w => w.includes("lurescope verify")));
 proofClaim.predicate.assessment.risk_tier = "low";
 assert.throws(() => evidence.summarizeArtifact(proofClaim), /Invalid LureProof display claims/);
-console.log("PASS installed browser model, assets, referral worksheet, bounded reference/evidence views and unverified risk claims");
+console.log("PASS installed browser model, assets, referral and review worksheets, bounded reference/evidence views and unverified risk claims");

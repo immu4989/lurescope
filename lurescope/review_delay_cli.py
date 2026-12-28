@@ -22,32 +22,56 @@ def _read_cohort(source: Path, output: Path | None) -> bytes:
 
 
 def main(argv=None) -> int:
+    return _run(argv, rollover=False)
+
+
+def rollover_main(argv=None) -> int:
+    return _run(argv, rollover=True)
+
+
+def _run(argv, *, rollover: bool) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    command = "review-rollover" if rollover else "review-delay"
+    description = "Reconcile adjacent private review registers without resetting deadlines."
+    names = ("left", "right") if rollover else ("cohort",)
     # argparse's help action exits before validating other or repeated flags.
     parser = _PrivateParser(
-        prog="lurescope review-delay", description=__doc__, allow_abbrev=False,
+        prog=f"lurescope {command}", description=description if rollover else __doc__,
+        allow_abbrev=False,
         add_help=argv in (["--help"], ["-h"]),
     )
-    parser.add_argument("cohort", metavar="COHORT.json", help="private register (up to 2 MiB)")
-    parser.add_argument("--expected-sha256", required=True, action=_Once, metavar="HEX",
-                        help="independently approved lowercase SHA-256 of the exact register")
+    for name in names:
+        parser.add_argument(name, metavar=f"{name.upper()}.json", help=(
+            "private lurescope-review-cohort-v1 or lurescope-review-window-v1 "
+            "register including all opening cases (up to 2 MiB)"
+        ))
+        flag = f"--expected-{name}-sha256" if rollover else "--expected-sha256"
+        parser.add_argument(flag, dest=f"{name}_pin", required=True, action=_Once, metavar="HEX",
+                            help="independently approved lowercase SHA-256 of the exact register")
     parser.add_argument("--counts-out", action=_Once, metavar="NEW.json",
                         help="save private period counts in a trusted local directory")
     try:
         args = parser.parse_args(argv)
-        _pin(args.expected_sha256)
-        source = artifact_path(args.cohort, ".json")
+        pins = [getattr(args, f"{name}_pin") for name in names]
+        for pin in pins:
+            _pin(pin)
+        sources = [artifact_path(getattr(args, name), ".json") for name in names]
         output = artifact_path(args.counts_out, ".json") if args.counts_out is not None else None
-        raw = _read_cohort(source, output)
-        if _digest(raw) != args.expected_sha256:
+        raw = [_read_cohort(source, output) for source in sources]
+        if [_digest(item) for item in raw] != pins:
             raise ValueError("unapproved cohort")
 
-        from .review_cohort import analyze_cohort
+        if rollover:
+            from .review_rollover import reconcile_windows
 
-        counts, summary = analyze_cohort(strict_json_loads(raw))
+            counts, summary = reconcile_windows(*(strict_json_loads(item) for item in raw))
+        else:
+            from .review_cohort import analyze_cohort
+
+            counts, summary = analyze_cohort(strict_json_loads(raw[0]))
         payload = _encode(counts)
         receipt = _encode({**summary, "counts_sha256": _digest(payload)})
-        if _read_cohort(source, output) != raw:
+        if [_read_cohort(source, output) for source in sources] != raw:
             raise ValueError("cohort changed")
         if output is not None:
             _publish(output, payload, maximum=256 * 1024)
@@ -56,6 +80,7 @@ def main(argv=None) -> int:
     except (Exception, KeyboardInterrupt):
         # Neither parser nor filesystem errors are safe to display. Post-link
         # verification can fail; never remove a file at the requested path.
-        print("! Review delay failed. Check arguments, digest, files and permissions. "
+        task = "Review rollover" if rollover else "Review delay"
+        print(f"! {task} failed. Check arguments, digest, files and permissions. "
               "A requested counts file may remain.", file=sys.stderr)
         return 2

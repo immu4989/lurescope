@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- `reconcile-payments` checks a pinned five-file delivery against
+  payment control totals. It retains missing rows and reports them
+  separately from explicit unknown decisions and unresolved labels.
+
+- `payment-exposure` compares two referral policies on a pinned private
+  payment register. It reports counts and USD face value separately and
+  can export an ID-free table for independent replay in LureBench.
+  `--missed-change K` uses private amounts to refine joint bounds.
+
+- `review-rollover` checks case identity and original arrival times across
+  two registers, counts early closures once and exports only period counts.
+
+- `review-delay` accepts a private window register with opening cases
+  and retains their original deadlines in the ID-free counts.
+
+- Open the self-contained review staffing worksheet or copy it with
+  `review-worksheet --out NEW.html`. It uses only aggregate counts.
+
+- `verify-review-reserve` independently checks a fixed staffing budget
+  for all placements of a chosen extra volume and verifies its minimum.
+
+- `review-burst` replays a pinned series of extra arrivals against a
+  verified staffing plan. It reports deadline misses even if the queue clears.
+
 - `review-outage` replays an interruption against a verified schedule and
   compares missed deadlines and backlog under two recovery plans.
 

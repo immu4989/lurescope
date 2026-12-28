@@ -159,6 +159,12 @@ ENTRIES = (
         "fraud victim recovery steps report phishing bilingual html",
     ),
     (
+        "review-worksheet",
+        "Guides and help",
+        "Copy an offline worksheet for reserving review slots before demand is known.",
+        "staffing capacity standby workload calculator html burst deadlines budget",
+    ),
+    (
         "scorecard-report",
         "Guides and help",
         "Turn existing v2 scorecard JSON into a private offline HTML report.",
@@ -267,6 +273,18 @@ ENTRIES = (
         "sensitivity verify arithmetic uncertainty alternative labels pending",
     ),
     (
+        "payment-exposure",
+        "Reviews and audits",
+        "Compare missed fraud and benign referrals by payment count and face value.",
+        "payments usd cents dollars unknown decisions unresolved labels policies",
+    ),
+    (
+        "reconcile-payments",
+        "Reviews and audits",
+        "Join private payment decisions and labels without dropping missing records.",
+        "reconciliation delivery payments register frame audit gaps unknown totals",
+    ),
+    (
         "referral-shift",
         "Reviews and audits",
         "Compare referrals under two policies applied to the same set of cases.",
@@ -279,10 +297,16 @@ ENTRIES = (
         "human analyst manual judgments annotate resume response",
     ),
     (
+        "review-burst",
+        "Reviews and audits",
+        "Replay extra arrivals against a verified plan and compare missed deadlines.",
+        "headroom workload burst surge capacity queue staffing backlog volume spike",
+    ),
+    (
         "review-delay",
         "Reviews and audits",
         "Count late or overdue reviews in a private cohort and export period totals.",
-        "audit timeliness deadlines backlog queues service targets wait times",
+        "audit timeliness deadlines backlog queues service targets wait times opening overdue",
     ),
     (
         "review-outage",
@@ -291,9 +315,21 @@ ENTRIES = (
         "staffing capacity deadlines continuity delays standby backlog queue",
     ),
     (
+        "review-rollover",
+        "Reviews and audits",
+        "Check that open cases keep their identity and deadlines between two windows.",
+        "backlog overdue handoff timeliness carryover opening early closures",
+    ),
+    (
         "verify-review-plan",
         "Reviews and audits",
         "Verify whether a staffing plan uses the fewest extra review slots.",
         "minimum standby capacity schedule service queue deadlines backlog delay audit",
+    ),
+    (
+        "verify-review-reserve",
+        "Reviews and audits",
+        "Check the minimum fixed standby reservation for uncertain arrivals.",
+        "burst guarantee extra capacity surge workload proof staffing headroom",
     ),
 )

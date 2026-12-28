@@ -110,10 +110,17 @@ resource, not a government service.
 | Recheck the bundled detector on synthetic development cases without API keys | [Private local regression scoring and replay](docs/EXTERNAL_PREDICTIONS.md#score-the-bundled-detector-locally-unreleased) **(unreleased)** |
 | Score an approved request without receiving the assessor's labels | [Offline repeated-trial handoff evaluator](docs/EXTERNAL_PREDICTIONS.md#score-a-label-withheld-trial-request-offline-unreleased) **(unreleased)** |
 | Evaluate an inbox before enabling enforcement | [Shadow Inbox](#shadow-inbox-measure-before-enforcement) |
+| Could fewer missed payments hide a larger dollar exposure? | [Compare referrals on a private payment register and export totals without IDs](docs/PAYMENT_EXPOSURE.md) **(unreleased)** |
+| Were failed or missing payment decisions dropped before comparison? | [Reconcile the source list, two policy exports and labels offline](docs/PAYMENT_RECONCILIATION.md) **(unreleased)** |
 | Check missed fraud and legitimate referrals when some cases are unresolved | [Try the offline worksheet](docs/ROUTING_AUDIT.md#try-eight-aggregate-values) or [audit both queues together](docs/ROUTING_AUDIT.md) **(unreleased)** |
 | Count reviews that missed their deadline, including overdue open cases | [Measure delay locally and export period totals without case IDs](docs/REVIEW_DELAY.md) **(unreleased)** |
+| Report delays when cases were already open at intake | [Keep inherited overdue work separate from deadlines in this window](docs/REVIEW_WINDOW.md) **(unreleased)** |
+| Check that open cases didn’t disappear or restart their clocks | [Reconcile two private review registers](docs/REVIEW_ROLLOVER.md) **(unreleased)** |
 | Check a proposed review schedule before committing staff | [Verify the minimum extra capacity or an unavoidable shortage](docs/REVIEW_PLAN.md) **(unreleased)** |
 | What happens if the review queue goes offline? | [Replay a disruption and see the first missed deadline and peak backlog](docs/REVIEW_OUTAGE.md) **(unreleased)** |
+| Could extra referrals overwhelm a review queue? | [Replay a workload spike with and without additional standby](docs/REVIEW_BURST.md) **(unreleased)** |
+| Do we need every standby slot in a proposed staffing budget? | [Verify advance reservations for uncertain arrivals](docs/REVIEW_RESERVE.md) **(unreleased)** |
+| Try staffing scenarios without Python | [Open the offline review worksheet](docs/REVIEW_WORKSHEET.md) **(unreleased)** |
 | Compare policies that send different cases to review, even at the same volume | [Check quotas](docs/REFERRAL_SHIFT.md#check-precision-before-the-draw) and [sample only changed referrals](docs/REFERRAL_SHIFT.md) **(unreleased)** |
 | Check whether missing Microsoft Defender matches or labels could reverse a comparison | [Full-cohort offline impact check](docs/MICROSOFT_DEFENDER_OFFLINE.md#5-check-the-effect-of-missing-decisions-unreleased) **(unreleased)** |
 | Check Defender export timing and missing fields before opening mail | [Inspect a CSV and pin it for import](docs/MICROSOFT_DEFENDER_OFFLINE.md#check-the-export-before-opening-mail-unreleased) **(unreleased)** |

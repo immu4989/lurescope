@@ -138,7 +138,9 @@ def _check_command_guide():
 
 def _check_review_delay():
     from lurescope.cli import main
+    from lurescope.review_burst import review_burst
     from lurescope.review_outage import review_outage
+    from lurescope.review_reserve import verify_reserve
     from lurescope.review_schedule import verify_plan
 
     scenario = {"schema": "lure-review-capacity-v1", "within": 1, "periods": [
@@ -159,6 +161,15 @@ def _check_review_delay():
     replay = review_outage(scenario, plan, start=1, length=1)
     if replay["committed"]["due_shortfall"] != 2 or not replay["surge"]["met"]:
         raise ValueError("installed outage replay lost the standby recovery")
+    burst = review_burst(scenario, plan, {"schema": "lure-review-burst-v1", "extra": [0, 2]})
+    if burst["committed"]["due_shortfall"] != 1 or not burst["surge"]["met"]:
+        raise ValueError("installed demand replay credited expired slots")
+    reserve = {"schema": "lure-review-reserve-v1", "periods": 3, "within": 1,
+               "arrived": 3, "extra": 2, "feasible": True, "minimum_reserved": 1,
+               "reserved": [0, 0, 1], "lower_bound": [[1, 2, 2]], "bottleneck": None}
+    check = verify_reserve(scenario, reserve)
+    if check["guaranteed_extra"] != 2 or check["first_binding_deadline"] != 2:
+        raise ValueError("installed reservation lost the limiting deadline")
 
     with tempfile.TemporaryDirectory() as temp:
         folder = Path(temp).resolve()
@@ -182,6 +193,48 @@ def _check_review_delay():
                 or result["counts_sha256"] !=
                 "02a965fc2e63cfd3886cfe3b10f9cca42a017f67e862b9fc635caafd1fffc8d8"):
             raise ValueError("installed review delay changed the reference counts")
+
+
+def _check_review_rollover():
+    from lurescope.cli import main
+
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp).resolve()
+        sheet = folder / "staffing.html"
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = main(["review-worksheet", "--out", str(sheet)])
+        if status or json.loads(stdout.getvalue()) != {
+            "schema": "lurescope-review-worksheet-v1", "languages": ["en"],
+            "bytes": sheet.stat().st_size, "sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+        }:
+            raise ValueError("installed worksheet copy or receipt failed")
+
+        left, right = folder / "left.json", folder / "right.json"
+        shared = {"within": 1, "periods": 1, "target_bps": 10000}
+        left.write_bytes(json.dumps({
+            **shared, "schema": "lurescope-review-cohort-v1",
+            "cases": [{"id": "a" * 32, "arrived": 0, "closed": 0},
+                      {"id": "b" * 32, "arrived": 0, "closed": None}],
+        }).encode())
+        right.write_bytes(json.dumps({
+            **shared, "schema": "lurescope-review-window-v1",
+            "cases": [{"id": "b" * 32, "arrived": -1, "closed": 0}],
+        }).encode())
+        left.chmod(0o600)
+        right.chmod(0o600)
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = main([
+                "review-rollover", str(left), str(right),
+                "--expected-left-sha256", hashlib.sha256(left.read_bytes()).hexdigest(),
+                "--expected-right-sha256", hashlib.sha256(right.read_bytes()).hexdigest(),
+            ])
+        if status:
+            raise ValueError("installed review rollover failed")
+        report = json.loads(stdout.getvalue())
+        if report["closed_ahead"] != 1 or report["on_time"] != 2 or report["carried"] != 1:
+            raise ValueError("installed rollover lost an early closure")
 
 
 def _check_scorecard_report():
@@ -224,6 +277,49 @@ def _check_referral_shift():
                 "missed_fraud": {"low": -6, "high": -4},
             }):
         raise ValueError("installed referral shift lost the paired changes")
+
+
+def _check_payment_exposure():
+    """Fewer missed fraud payments can carry more face value."""
+    from lurescope.cli import main
+
+    added = {"baseline": "not_referred", "candidate": "referred", "label": "fraud"}
+    removed = {"baseline": "referred", "candidate": "not_referred", "label": "fraud"}
+    raw = json.dumps({"schema": "lurescope-payment-register-v1", "payments": [
+        {**added, "id": "1" * 32, "usd_cents": 1000},
+        {**added, "id": "2" * 32, "usd_cents": 2000},
+        {**removed, "id": "3" * 32, "usd_cents": 50000},
+    ]}).encode()
+    cells = {"schema": "lure-payment-cells-v1", "cells": [
+        {**added, "payments": 2, "usd_cents": 3000},
+        {**removed, "payments": 1, "usd_cents": 50000},
+    ]}
+    expected = (json.dumps(cells, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp).resolve()
+        source, output = folder / "register.json", folder / "cells.json"
+        source.touch(mode=0o600, exist_ok=False)
+        source.write_bytes(raw)
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            status = main(["payment-exposure", str(source), "--expected-sha256",
+                           hashlib.sha256(raw).hexdigest(), "--cells-out", str(output),
+                           "--missed-change", "-1"])
+        if status:
+            raise ValueError("installed payment exposure failed")
+        report = json.loads(stdout.getvalue())
+        if (report["schema"] != "lure-payment-exposure-v1"
+                or report["tradeoff"]["basis"] != "register"
+                or report["tradeoff"]["usd_cents"] != {"low": 47000, "high": 47000}
+                or not report["tradeoff"]["fewer_misses_more_value_possible"]
+                or report["change"]["missed_fraud"] != {
+                    "payments": {"low": -1, "high": -1},
+                    "usd_cents": {"low": 47000, "high": 47000},
+                }):
+            raise ValueError("installed payment exposure lost the paired change")
+        if (output.read_bytes() != expected
+                or report["cells_sha256"] != hashlib.sha256(expected).hexdigest()):
+            raise ValueError("installed payment exposure changed the aggregate export")
 
 
 def _check_evidence_validators():
@@ -605,9 +701,11 @@ def main(argv=None):
             raise ValueError("installed producer lacks required evaluation capabilities")
         _check_command_guide()
         _check_review_delay()
+        _check_review_rollover()
         _check_scorecard_report()
         _check_label_sensitivity()
         _check_referral_shift()
+        _check_payment_exposure()
         _check_shift_precision()
         _check_evidence_validators()
         _check_defender_preflight()

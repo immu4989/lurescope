@@ -1,4 +1,4 @@
-"""Copy the bundled response guide or referral worksheet for offline use."""
+"""Copy bundled guides and worksheets for offline use."""
 
 import argparse
 import json
@@ -11,6 +11,7 @@ from .local_io import read_regular_file
 _STATIC = Path(__file__).parent / "static"
 _GUIDE = _STATIC / "response.html"
 _WORKSHEET = _STATIC / "referrals.html"
+_REVIEW = _STATIC / "review.html"
 
 
 class _PrivateParser(argparse.ArgumentParser):
@@ -33,11 +34,20 @@ def referral_worksheet_main(argv=None) -> int:
     )
 
 
+def review_worksheet_main(argv=None) -> int:
+    return _copy_html(
+        argv, command="review-worksheet", source=_REVIEW, label="worksheet", languages=("en",),
+        description="Copy the bundled review staffing worksheet for offline use.",
+    )
+
+
 def _copy_html(
     argv, *, command: str, source: Path, label: str, languages: tuple[str, ...], description: str,
 ) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
     parser = _PrivateParser(
-        prog=f"lurescope {command}", description=description, allow_abbrev=False
+        prog=f"lurescope {command}", description=description, allow_abbrev=False,
+        add_help=argv in (["--help"], ["-h"]),
     )
     parser.add_argument("--out", required=True, action="append", metavar="NEW.html",
                         help="new private file in a trusted local directory")
