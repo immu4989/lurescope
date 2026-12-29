@@ -160,13 +160,15 @@ def test_release_gate_runs_before_artifact_upload_without_publish_authority():
     build = text.split("\n  build:", 1)[1].split("\n  attest-release:", 1)[0]
     gate = "env -u PYTHONPATH uv run --frozen python -I -m lurescope.compatibility"
     assert "uv sync --locked --extra dev" in build
+    assert [line.strip() for line in build.splitlines() if gate in line] == [gate]
     assert (
         build.index(gate) < build.index("python scripts/build_locked.py")
         < build.index("Store distributions")
     )
     assert "continue-on-error" not in build
     assert "contents: write" not in build and "id-token: write" not in build
-    assert gate in (root / ".github/workflows/ci.yml").read_text()
+    ci = (root / ".github/workflows/ci.yml").read_text()
+    assert [line.strip() for line in ci.splitlines() if gate in line] == ["run: " + gate]
 
 
 def test_small_tail_policy_guard_is_fail_closed_with_old_backend(tmp_path, monkeypatch):

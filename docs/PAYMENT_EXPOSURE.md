@@ -179,6 +179,16 @@ $2.96. A reversal possible from the cells may be impossible privately.
 The private interval should fit inside the grouped one. Compare the
 default reports without this option for exact equality.
 
+## Would a change in missed fraud affect legitimate payments?
+
+Add `--include-burden` to `--missed-change K` to
+[bound changes in benign referrals at the same K](PAYMENT_BURDEN.md).
+
+## Have time to resolve only a few records?
+
+Use [a fixed review budget](PAYMENT_REVIEW.md) to narrow uncertainty in
+the change in missed fraud. This is not a ranking by suspicion.
+
 ## Retention
 
 Even an ID-free cell can reveal a single payment's value, as the $500

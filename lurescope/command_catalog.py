@@ -83,8 +83,9 @@ ENTRIES = (
     (
         "check-compatibility",
         "Detector evaluation",
-        "Check which LureBench features the installed package supports.",
-        "offline capabilities setup diagnostics dependencies probes",
+        "Check which LureBench features the installed package supports. "
+        "Use --pilot for pilot APIs only.",
+        "offline capabilities setup diagnostics dependencies probes preflight addendum comparison",
     ),
     (
         "policy",
@@ -231,6 +232,12 @@ ENTRIES = (
         "demo example practice operational evidence bundle golden",
     ),
     (
+        "pilot-attempt",
+        "Pilots and monitoring",
+        "Record a verified, failed or stopped synthetic pilot attempt offline.",
+        "operational replication plan slot outcome timing elapsed seconds bundle receipt verify",
+    ),
+    (
         "shadow",
         "Pilots and monitoring",
         "Test email triage on exported mail offline without enforcing decisions.",
@@ -276,7 +283,15 @@ ENTRIES = (
         "payment-exposure",
         "Reviews and audits",
         "Compare missed fraud and benign referrals by payment count and face value.",
-        "payments usd cents dollars unknown decisions unresolved labels policies",
+        "payments usd cents dollars unknown decisions unresolved labels policies "
+        "review budget worklist conditional change tradeoff include burden "
+        "workload false positives",
+    ),
+    (
+        "payment-followup",
+        "Reviews and audits",
+        "Measure how much payment review reduced uncertainty about missed fraud.",
+        "payments follow up worklist before after changes planned observed reduction partial",
     ),
     (
         "reconcile-payments",

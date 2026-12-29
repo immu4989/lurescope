@@ -14,6 +14,7 @@ import io
 import json
 import os
 import socket
+import stat
 import sys
 import tempfile
 from pathlib import Path
@@ -37,6 +38,69 @@ def _reject(action):
 
 def _network_forbidden(*args, **kwargs):
     raise AssertionError("installed pilot attempted network access")
+
+
+def _check_pilot_attempt(root, bundle, before):
+    from lurescope.cli import main as cli
+    from lurescope.json_limits import strict_json_loads
+    from lurescope.operational_pilot import verify_operational_pilot
+
+    plan = bundle.parent / "replication-plan.json"
+    raw = json.dumps({
+        "schema": "lure-pilot-replication-plan-v1", "study_id": "0123456789abcdef" * 2,
+        "slots": 2, "target_seconds": 60,
+    }, indent=2).encode() + b"\n"
+    plan.touch(mode=0o600, exist_ok=False)
+    plan.write_bytes(raw)
+    plan_pin = hashlib.sha256(raw).hexdigest()
+    receipt_pin = hashlib.sha256(before["operational-pilot-receipt.json"]).hexdigest()
+    args = [
+        "pilot-attempt", str(plan), "--expected-sha256", plan_pin,
+        "--slot", "2", "--elapsed-seconds", "45",
+        "--bundle", str(bundle), "--receipt-sha256", receipt_pin,
+    ]
+    attempt = bundle.parent / "attempt.json"
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout):
+        if cli([*args, "--out", str(attempt)]) != 0:
+            raise ValueError("installed pilot-attempt failed on verified evidence")
+    for name in ("lurescope.cli", "lurescope.pilot_attempt_cli", "lurescope.pilot_attempt"):
+        if not Path(sys.modules[name].__file__).resolve().is_relative_to(root):
+            raise ValueError("pilot-attempt escaped installed root")
+    info = attempt.lstat()
+    if (not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_nlink != 1):
+        raise ValueError("installed pilot-attempt did not publish a private report")
+    payload = attempt.read_bytes()
+    report = strict_json_loads(payload)
+    if report != {
+        "schema": "lure-pilot-attempt-v1", "plan_sha256": plan_pin,
+        "slot": 2, "outcome": "verified", "elapsed_seconds": 45,
+        "manifest_sha256": hashlib.sha256(before["manifest.jsonl"]).hexdigest(),
+    } or type(report["slot"]) is not int or type(report["elapsed_seconds"]) is not int:
+        raise ValueError("installed pilot-attempt did not bind the plan and manifest")
+    if strict_json_loads(stdout.getvalue()) != {
+        "attempt_sha256": hashlib.sha256(payload).hexdigest(), "outcome": "verified",
+    }:
+        raise ValueError("installed pilot-attempt summary did not bind the report")
+    if plan.read_bytes() != raw or before != {p.name: p.read_bytes() for p in bundle.iterdir()}:
+        raise ValueError("installed pilot-attempt changed its inputs")
+
+    # Both pins remain valid, so checking the receipt alone would miss the altered export.
+    target = bundle / "siem-sentinel.json"
+    changed = before[target.name] + b"\n"
+    target.write_bytes(changed)
+    _reject(lambda: verify_operational_pilot(bundle))
+    rejected = bundle.parent / "rejected.json"
+    stdout = io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+        status = cli([*args, "--out", str(rejected)])
+    if status != 2 or stdout.getvalue() or os.path.lexists(rejected):
+        raise ValueError("installed pilot-attempt accepted or published tampered evidence")
+    if plan.read_bytes() != raw or attempt.read_bytes() != payload:
+        raise ValueError("failed pilot-attempt changed the plan or the verified report")
+    if {**before, target.name: changed} != {p.name: p.read_bytes() for p in bundle.iterdir()}:
+        raise ValueError("failed verification rewrote tampered evidence")
 
 
 def main(argv=None):
@@ -70,7 +134,7 @@ def main(argv=None):
         strict_json = importlib.import_module("lurescope.json_limits").strict_json_loads
         if not Path(pilot.__file__).resolve().is_relative_to(root):
             raise ValueError("pilot imported from outside installed wheel")
-        output = Path(temporary) / "pilot"
+        output = Path(temporary).resolve() / "pilot"
         receipt = pilot.run_operational_pilot(output)
         before = {p.name: p.read_bytes() for p in output.iterdir()}
         integrations = importlib.import_module("lurescope.integrations")
@@ -227,12 +291,9 @@ def main(argv=None):
         for name in ("lureeval.dsse.json", "lureeval-public.pem", receipt_path.name):
             (output / name).write_bytes(before[name])
 
-        target = output / "siem-sentinel.json"
-        target.write_bytes(before[target.name] + b"\n")
-        _reject(lambda: pilot.verify_operational_pilot(output))
-        if target.read_bytes() != before[target.name] + b"\n":
-            raise ValueError("failed verification rewrote tampered evidence")
-    print("verified installed offline pilot, strict intake, replay and cohort-bound artifacts")
+        _check_pilot_attempt(root, output, before)
+    print("verified installed offline pilot, strict intake, replay, cohort-bound artifacts "
+          "and pilot-attempt")
     return 0
 
 

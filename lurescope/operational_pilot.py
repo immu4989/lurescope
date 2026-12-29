@@ -26,22 +26,34 @@ from .assurance import (
     export_assurance_results,
     load_assurance_plan,
 )
+from .inbox import _manifest_entry
 from .integrations import export_inbox_manifest, load_inbox_manifest, render_export
 from .json_limits import strict_json_loads
 from .local_io import read_regular_file
 from .lureeval import build_lureeval_statement, create_lureeval_receipt
-from .pilot import _parse_timestamp, detector_artifact_sha256, load_pilot_gate, write_pilot_gate
-from .proof import verify_proof
+from .pilot import (
+    _parse_timestamp,
+    detector_artifact_sha256,
+    load_pilot_gate,
+    load_pilot_plan,
+    render_pilot_gate_markdown,
+    write_pilot_gate,
+)
+from .proof import _subject, verify_proof
 from .shadow import (
     append_analyst_label,
     build_shadow_report,
     load_analyst_labels,
     load_shadow_run,
+    render_shadow_report_markdown,
     run_shadow_inbox,
 )
 
 RECEIPT_SCHEMA = "https://github.com/immu4989/lurescope/spec/operational-pilot-receipt/v1"
 DEFAULT_FIXTURE_DIR = Path(__file__).with_name("data") / "pilot"
+EXPECTED_FIXTURE_SET_SHA256 = (
+    "ae6848bcba5f69cf39326f7a21c107a493bcd4636514ddac10a9e8fada382266"
+)
 EXPECTED_DETECTOR_SHA256 = (
     "12b30fae44d49f77c748c669552117ba25400cd9439bf4c9871bae31a8b16055"
 )
@@ -84,6 +96,18 @@ FIXTURE_CONTRACT: Dict[str, Dict[str, str]] = {
     },
 }
 EXPECTED_UNIQUE_FILES = set(FIXTURE_CONTRACT) - {"06-duplicate-bec.eml"}
+_REQUIREMENTS = {
+    "min_processed_count": 5, "min_fraud_labels": 4, "min_benign_labels": 1,
+    "max_uncertain_rate": 0.0, "max_processing_failure_rate": 0.0,
+}
+_ACCEPTANCE = {
+    "min_routing_recall_lower_bound": 0.45,
+    "max_routing_false_positive_rate_upper_bound": 0.96,
+    "max_routed_rate": 0.8,
+    "max_routed_count": 4,
+}
+_PILOT_ID = "lurescope-operational-pilot-v1"
+_PILOT_SSP = "urn:lurescope:synthetic-operational-pilot:ssp"
 
 ARTIFACT_ROLES = {
     "analyst-labels.jsonl": "analyst_labels",
@@ -203,7 +227,7 @@ def _verify_fixtures(fixture_dir: Path) -> str:
         raise ValueError("operational pilot fixture directory must be a regular directory")
     entries = sorted(fixture_dir.iterdir())
     for entry in entries:
-        allowed_marker = entry.name == "__init__.py" and entry.is_file()
+        allowed_marker = entry.name == "__init__.py" and entry.is_file() and not entry.is_symlink()
         allowed_cache = (
             entry.name == "__pycache__" and entry.is_dir() and not entry.is_symlink()
         )
@@ -216,10 +240,12 @@ def _verify_fixtures(fixture_dir: Path) -> str:
     for path in files:
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"operational pilot fixture must be regular: {path.name}")
-        digest = _sha256(path.read_bytes())
+        digest = _sha256(_read_regular(path, maximum=64 * 1024))
         if digest != FIXTURE_CONTRACT[path.name]["sha256"]:
             raise ValueError(f"operational pilot fixture digest changed: {path.name}")
         identity.update(f"{path.name}\0{digest}\n".encode("utf-8"))
+    if identity.hexdigest() != EXPECTED_FIXTURE_SET_SHA256:
+        raise ValueError("operational pilot fixture identity changed")
     return identity.hexdigest()
 
 
@@ -293,8 +319,7 @@ def _validate_receipt(receipt: Any) -> Dict[str, Any]:
     )):
         raise ValueError("operational pilot workflow counts must be integers")
     if (
-        not isinstance(workflow["fixture_set_sha256"], str)
-        or not _SHA256.fullmatch(workflow["fixture_set_sha256"])
+        workflow["fixture_set_sha256"] != EXPECTED_FIXTURE_SET_SHA256
         or workflow["candidate_count"] != 6
         or workflow["unique_count"] != 5
         or workflow["duplicate_count"] != 1
@@ -370,6 +395,8 @@ def _verify_oscal(bundle: Path, gate: Dict[str, Any]) -> None:
         loaded = load_assurance_plan(plan)
 
     profile = loaded["profile"]
+    if loaded["assessment_plan"]["assessment-plan"]["import-ssp"]["href"] != _PILOT_SSP:
+        raise ValueError("operational pilot requires the registered synthetic system")
     if gate["plan_binding"]["sha256"] != profile["artifacts"]["pilot_plan"]["sha256"]:
         raise ValueError("operational OSCAL profile does not bind the evaluated plan")
 
@@ -419,27 +446,108 @@ def _verify_lureeval(bundle: Path) -> Dict[str, Any]:
     return verified.statement
 
 
-def _verify_exports(bundle: Path, entries: List[Dict[str, Any]]) -> None:
+def _verify_exports(
+    bundle: Path, entries: List[Dict[str, Any]], *, run_at: datetime, report_at: datetime,
+) -> None:
     processed_ids = {
         entry["case_id"] for entry in entries if entry["status"] == "processed"
     }
-    _, labels = load_analyst_labels(
+    events, labels = load_analyst_labels(
         bundle / "analyst-labels.jsonl", allowed_case_ids=processed_ids
     )
+    names = sorted(EXPECTED_UNIQUE_FILES)
+    if len(events) != len(names) or len(entries) != len(names):
+        raise ValueError("operational pilot requires one review per unique fixture")
+    # Inbox timestamps the run before scoring; all proofs precede review.
+    # The final append refreshes the report. Equal instants are legal.
+    proof_times = [_parse_timestamp(row["generated_at"], "proof time") for row in entries]
+    label_times = [_parse_timestamp(row["labeled_at"], "label time") for row in events]
+    if not (run_at <= min(proof_times) and max(proof_times) <= min(label_times)
+            and label_times == sorted(label_times) and max(label_times) <= report_at):
+        raise ValueError("operational proof or label times contradict the run and report")
+    for name, entry, event in zip(names, entries, events, strict=True):
+        reference = FIXTURE_CONTRACT[name]
+        if (event["case_id"] != entry["case_id"] or event["label"] != reference["label"]
+                or event["reason_code"] != reference["reason"]):
+            raise ValueError("operational pilot review differs from the fixture contract")
     for filename, (output_format, reviewed) in EXPORTS.items():
         expected = render_export(entries, output_format, labels if reviewed else None)
         if not secrets.compare_digest(_read_regular(bundle / filename), expected):
             raise ValueError(f"{filename} is inconsistent with the minimized manifest")
 
 
-def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
-    """Reverify a complete pilot bundle without writing to it or using a network."""
+def _verify_fixture_proof(bundle: Path, entry: dict, index: int, name: str) -> None:
+    """Verify the known public input at this slot without rescoring it."""
+    filename = f"{entry['case_id']}.lureproof.json"
+    if (entry["status"] != "processed" or entry["input_index"] != index
+            or entry["proof"]["file"] != filename):
+        raise ValueError("operational pilot fixture order or proof filename differs")
+    proof = _strict_json(_read_regular(bundle / filename), filename)
+    verified = verify_proof(proof)
+    if not verified["valid"] or verified["artifact_type"] != "statement":
+        raise ValueError("operational pilot requires valid statement proofs")
+    predicate = proof["predicate"]
+    if predicate["privacy"]["profile"] != "salted-commitment":
+        raise ValueError("operational pilot requires a salted fixture commitment")
+    raw = _read_regular(DEFAULT_FIXTURE_DIR / name, maximum=64 * 1024)
+    if _sha256(raw) != FIXTURE_CONTRACT[name]["sha256"]:
+        raise ValueError("packaged pilot fixture differs from the reviewed contract")
+    salt = base64.b64decode(predicate["privacy"]["commitment_salt"], validate=True)
+    subject, privacy = _subject(raw, "salted-commitment", salt)
+    if (proof["subject"] != [subject] or predicate["privacy"] != privacy
+            or predicate["input"]["byte_length"] != len(raw)):
+        raise ValueError("operational pilot proof does not bind the reviewed fixture")
+    expected = _manifest_entry(entry["case_id"], index, proof, filename, verified)
+    if _canonical_json(expected) != _canonical_json(entry):
+        raise ValueError("operational pilot manifest does not match the corresponding proof")
 
-    bundle = Path(bundle)
+
+def _verify_registration(bundle: Path, workflow: dict) -> None:
+    # A passing custom gate is not a reproduction of this fixed exercise.
+    plan = load_pilot_plan(bundle / "pilot-plan.json")
+    if (plan["plan_id"] != _PILOT_ID or plan["confidence"] != 0.95
+            or plan["labeling_protocol"] != "full_blinded_review"
+            or plan["control"] != {
+                "detector": workflow["detector"],
+                "detector_artifact_sha256": workflow["detector_artifact_sha256"],
+                "threshold": workflow["threshold"], "policy_id": None,
+            }
+            or plan["requirements"] != {**_REQUIREMENTS, "required_label_coverage": 1.0}
+            or plan["acceptance"] != _ACCEPTANCE):
+        raise ValueError("operational pilot registration differs from the reviewed plan")
+
+
+def _pilot_inventory(bundle: Path) -> set[str]:
+    """Admit only private, unaliased bundle entries before reading contents."""
     if bundle.is_symlink() or not bundle.is_dir():
         raise ValueError("operational pilot bundle must be a regular local directory")
     if os.name == "posix" and stat.S_IMODE(bundle.stat().st_mode) != 0o700:
         raise ValueError("operational pilot bundle must be mode 0700")
+    fixed = {*ARTIFACT_ROLES, "operational-pilot-receipt.json"}
+    limit = len(fixed) + len(EXPECTED_UNIQUE_FILES)
+    names = set()
+    for path in bundle.iterdir():
+        if len(names) >= limit or (
+            path.name not in fixed
+            and not re.fullmatch(r"case-[a-f0-9]{16}\.lureproof\.json", path.name)
+        ):
+            raise ValueError("unexpected operational pilot file")
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError("pilot artifacts must be single-link regular files")
+        if os.name == "posix" and stat.S_IMODE(info.st_mode) != 0o600:
+            raise ValueError("operational pilot artifacts must be mode 0600")
+        names.add(path.name)
+    if not fixed <= names or len(names) != limit:
+        raise ValueError("incomplete operational pilot bundle")
+    return names
+
+
+def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
+    """Reverify a complete pilot bundle without writing to it or using a network."""
+
+    bundle = Path(bundle)
+    inventory = _pilot_inventory(bundle)
     receipt = _validate_receipt(
         _strict_json(
             _read_regular(bundle / "operational-pilot-receipt.json"),
@@ -467,23 +575,21 @@ def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
         *proof_names,
         "operational-pilot-receipt.json",
     }
-    actual_files = set()
-    for path in bundle.iterdir():
-        if path.is_symlink() or not path.is_file():
-            raise ValueError(f"unexpected non-regular pilot artifact: {path.name}")
-        if os.name == "posix" and stat.S_IMODE(path.stat().st_mode) != 0o600:
-            raise ValueError(f"operational pilot artifact must be mode 0600: {path.name}")
+    if inventory != expected_files:
+        raise ValueError("operational pilot bundle contains missing or unexpected files")
+    for name in sorted(inventory):
+        path = bundle / name
         payload = _read_regular(path)
         _validate_strict_serialization(path, payload)
         if b"PRIVATE KEY" in payload or any(
             fragment in payload for fragment in FORBIDDEN_FRAGMENTS
         ):
             raise ValueError(f"privacy or private-key regression detected in {path.name}")
-        actual_files.add(path.name)
-    if actual_files != expected_files:
-        raise ValueError("operational pilot bundle contains missing or unexpected files")
 
     run = load_shadow_run(bundle)
+    summary = _strict_json(_read_regular(bundle / "summary.json"), "summary.json")
+    if not isinstance(summary, dict) or summary.get("privacy_profile") != "salted-commitment":
+        raise ValueError("operational summary must declare salted fixture commitments")
     run_at = _parse_timestamp(run["generated_at"], "run generated_at")
     receipt_at = _parse_timestamp(receipt["generated_at"], "operational receipt generated_at")
     if receipt_at < run_at:
@@ -492,8 +598,11 @@ def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
         run["candidate_count"] != 6
         or run["unique_count"] != 5
         or run["duplicate_count"] != 1
+        or run["source_type_counts"] != {"eml": 6}
+        or run["unique_source_type_counts"] != {"eml": 5}
     ):
         raise ValueError("operational pilot ingestion shape changed")
+    _verify_registration(bundle, receipt["workflow"])
     saved_report = _strict_json(
         _read_regular(bundle / "shadow-report.json"), "shadow-report.json"
     )
@@ -506,32 +615,30 @@ def verify_operational_pilot(bundle: Path) -> Dict[str, Any]:
     recomputed_report["generated_at"] = saved_report.get("generated_at")
     if _canonical_json(saved_report) != _canonical_json(recomputed_report):
         raise ValueError("shadow-report.json does not match current evidence")
+    if _read_regular(bundle / "shadow-report.md") != render_shadow_report_markdown(
+        recomputed_report
+    ).encode("utf-8"):
+        raise ValueError("shadow-report.md does not match current evidence")
     gate = load_pilot_gate(bundle)
     if gate["verdict"] != "pass" or gate["failed_checks"]:
         raise ValueError("operational pilot gate is not a complete pass")
+    if _read_regular(bundle / "pilot-gate.md") != render_pilot_gate_markdown(gate).encode("utf-8"):
+        raise ValueError("pilot-gate.md does not match current evidence")
 
     lureeval = _verify_lureeval(bundle)
-    if any(_parse_timestamp(value, "evidence generated_at") > receipt_at for value in (
-        gate["generated_at"], lureeval["predicate"]["generated_at"],
-    )):
-        raise ValueError("operational receipt cannot predate its gate or signed evidence")
-    for entry in entries:
-        if entry["status"] != "processed":
-            continue
-        proof = _strict_json(
-            _read_regular(bundle / entry["proof"]["file"]), entry["proof"]["file"]
-        )
-        verified = verify_proof(proof)
-        if not verified["valid"] or verified["statement_sha256"] != entry["proof"][
-            "statement_sha256"
-        ]:
-            raise ValueError(f"LureProof binding failed: {entry['proof']['file']}")
-        assessment = proof["predicate"]["assessment"]
-        if any(assessment[field] != entry["assessment"][field]
-               for field in ("detector", "detector_artifact_sha256", "threshold")):
-            raise ValueError("operational pilot proof control binding disagrees with manifest")
+    gate_at = _parse_timestamp(gate["generated_at"], "gate generated_at")
+    signed_at = _parse_timestamp(lureeval["predicate"]["generated_at"], "signed evidence time")
+    if not report_at <= gate_at <= signed_at <= receipt_at:
+        raise ValueError("operational report, gate, signed evidence and receipt are out of order")
+    _verify_fixtures(DEFAULT_FIXTURE_DIR)
+    for index, (entry, name) in enumerate(
+        zip(entries, sorted(EXPECTED_UNIQUE_FILES), strict=True), start=1,
+    ):
+        _verify_fixture_proof(bundle, entry, index, name)
     _verify_oscal(bundle, gate)
-    _verify_exports(bundle, entries)
+    _verify_exports(bundle, entries, run_at=run_at, report_at=report_at)
+    if _pilot_inventory(bundle) != inventory:
+        raise ValueError("operational pilot inventory changed during verification")
     return receipt
 
 
@@ -557,17 +664,10 @@ def run_operational_pilot(
             plan_dir = Path(temporary) / "assurance-plan"
             create_assurance_plan(
                 plan_dir,
-                ssp_href="urn:lurescope:synthetic-operational-pilot:ssp",
-                plan_id="lurescope-operational-pilot-v1",
-                min_processed_count=5,
-                min_fraud_labels=4,
-                min_benign_labels=1,
-                max_uncertain_rate=0.0,
-                max_processing_failure_rate=0.0,
-                min_routing_recall_lower_bound=0.45,
-                max_routing_false_positive_rate_upper_bound=0.96,
-                max_routed_rate=0.8,
-                max_routed_count=4,
+                ssp_href=_PILOT_SSP,
+                plan_id=_PILOT_ID,
+                **_REQUIREMENTS,
+                **_ACCEPTANCE,
                 confidence=0.95,
                 labeling_protocol="full_blinded_review",
                 detector="tfidf-logreg",

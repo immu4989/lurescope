@@ -14,7 +14,7 @@ from pathlib import Path
 from lurescope import cli
 from lurescope.audit_io import _digest, _encode, _publish
 from lurescope.json_limits import strict_json_loads
-from lurescope.local_io import artifact_path
+from lurescope.local_io import artifact_path, read_regular_file
 from lurescope.payment_io import check_directory
 from lurescope.unrouted_cli import _Once, _path, _PrivateParser
 
@@ -67,7 +67,7 @@ def _write_delivery(directory: Path) -> str:
 
 
 def _command(*args: str) -> dict:
-    # Withhold both commands' output until the whole replay succeeds.
+    # Withhold all commands' output until the whole replay succeeds.
     with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()):
         try:
             status = cli.main(list(args))
@@ -78,7 +78,42 @@ def _command(*args: str) -> dict:
     return strict_json_loads(stdout.getvalue())
 
 
-def run(output: Path) -> dict:
+def _followup(output: Path, pin: str, cells_pin: str) -> dict:
+    """Resolve just the label on the single highest-value information gap."""
+    source, plan = output / "register.json", output / "review.json"
+    after = output / "after.json"
+    review = _command(
+        "payment-exposure", str(source), "--expected-sha256", pin,
+        "--review-budget", "1", "--review-list-out", str(plan),
+    )
+    raw = read_regular_file(source, maximum=2 * 1024 * 1024, private=True)
+    if _digest(raw) != pin:
+        raise ValueError("demo register changed")
+    updated = strict_json_loads(raw)
+    for row in updated["payments"]:
+        if row["id"] == _PAYMENTS[-1]["id"]:
+            row["label"] = "benign"
+    payload = _encode(updated)
+    _publish(after, payload)
+    comparison = _command(
+        "payment-exposure", str(after), "--expected-sha256", _digest(payload),
+        "--cells-out", str(output / "after-cells.json"),
+    )
+    result = _command(
+        "payment-followup", str(source), str(plan), str(after), "--before-sha256", pin,
+        "--list-sha256", review["review_list_sha256"], "--after-sha256", _digest(payload),
+        "--changes-out", str(output / "changes.json"),
+    )
+    if (result["before_cells_sha256"] != cells_pin
+            or result["after_cells_sha256"] != comparison["cells_sha256"]
+            or result["before"] != review["change"]["missed_fraud"]
+            or result["after"] != comparison["change"]["missed_fraud"]):
+        raise ValueError("demo follow-up differs from the independent comparisons")
+    return {"review_list_sha256": review["review_list_sha256"],
+            "after_register_sha256": _digest(payload), "followup": result}
+
+
+def run(output: Path, *, followup: bool = False) -> dict:
     output = Path(output).absolute()
     # Check local path syntax, including '..', before creating anything.
     register = artifact_path(str(output / "register.json"), ".json")
@@ -98,13 +133,16 @@ def run(output: Path) -> dict:
         "payment-exposure", str(register), "--expected-sha256", receipt["register_sha256"],
         "--cells-out", str(output / "cells.json"),
     )
-    return {
+    result = {
         "manifest_sha256": manifest_pin,
         "register_sha256": receipt["register_sha256"],
         "cells_sha256": report["cells_sha256"],
         "incomplete": receipt["incomplete"],
         "change": report["change"],
     }
+    if followup:
+        result.update(_followup(output, receipt["register_sha256"], report["cells_sha256"]))
+    return result
 
 
 def main(argv=None) -> int:
@@ -113,9 +151,13 @@ def main(argv=None) -> int:
         description=__doc__, allow_abbrev=False, add_help=argv in (["--help"], ["-h"]),
     )
     parser.add_argument("--out", action=_Once, type=_path, required=True, metavar="NEW_DIR")
+    parser.add_argument("--followup", action="count", default=0,
+                        help="also run a one-slot review and replay the partial update")
     try:
         args = parser.parse_args(argv)
-        result = run(args.out)
+        if args.followup > 1:
+            raise ValueError("repeated follow-up")
+        result = run(args.out, followup=bool(args.followup))
         sys.stdout.write(_encode(result).decode("utf-8"))
     except (Exception, KeyboardInterrupt):
         parser.exit(2, "synthetic payment demo failed; use --out with a new private directory\n")

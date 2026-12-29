@@ -4323,6 +4323,10 @@ def main(argv=None) -> int:
         from .payment_exposure_cli import main as payment_exposure_main
 
         return payment_exposure_main(args[1:])
+    if args and args[0] == "payment-followup":
+        from .payment_followup_cli import main as payment_followup_main
+
+        return payment_followup_main(args[1:])
     if args and args[0] == "reconcile-payments":
         from .payment_reconcile_cli import main as reconcile_payments_main
 
@@ -4421,6 +4425,10 @@ def main(argv=None) -> int:
         return _policy(args[1:])
     if args and args[0] == "pilot":
         return _operational_pilot(args[1:])
+    if args and args[0] == "pilot-attempt":
+        from .pilot_attempt_cli import main as pilot_attempt_main
+
+        return pilot_attempt_main(args[1:])
     if args and args[0] == "monitor":
         return _monitor(args[1:])
     if args and args[0] == "boundary":

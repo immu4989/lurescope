@@ -285,11 +285,11 @@ def _check_payment_exposure():
 
     added = {"baseline": "not_referred", "candidate": "referred", "label": "fraud"}
     removed = {"baseline": "referred", "candidate": "not_referred", "label": "fraud"}
-    raw = json.dumps({"schema": "lurescope-payment-register-v1", "payments": [
+    register = {"schema": "lurescope-payment-register-v1", "payments": [
         {**added, "id": "1" * 32, "usd_cents": 1000},
         {**added, "id": "2" * 32, "usd_cents": 2000},
         {**removed, "id": "3" * 32, "usd_cents": 50000},
-    ]}).encode()
+    ]}
     cells = {"schema": "lure-payment-cells-v1", "cells": [
         {**added, "payments": 2, "usd_cents": 3000},
         {**removed, "payments": 1, "usd_cents": 50000},
@@ -299,15 +299,24 @@ def _check_payment_exposure():
         folder = Path(temp).resolve()
         source, output = folder / "register.json", folder / "cells.json"
         source.touch(mode=0o600, exist_ok=False)
-        source.write_bytes(raw)
-        stdout = io.StringIO()
-        with contextlib.redirect_stdout(stdout):
-            status = main(["payment-exposure", str(source), "--expected-sha256",
-                           hashlib.sha256(raw).hexdigest(), "--cells-out", str(output),
-                           "--missed-change", "-1"])
-        if status:
-            raise ValueError("installed payment exposure failed")
-        report = json.loads(stdout.getvalue())
+
+        def invoke(*args):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                status = main(list(args))
+            receipt = stdout.getvalue()
+            if (status or stderr.getvalue() or str(folder) in receipt
+                    or any(row["id"] in receipt for row in register["payments"])):
+                raise ValueError("installed payment command failed or leaked private data")
+            return json.loads(receipt)
+
+        def run(*options, path=source):
+            raw = json.dumps(register).encode()
+            path.write_bytes(raw)
+            return invoke("payment-exposure", str(path), "--expected-sha256",
+                          hashlib.sha256(raw).hexdigest(), "--missed-change", "-1", *options)
+
+        report = run("--cells-out", str(output))
         if (report["schema"] != "lure-payment-exposure-v1"
                 or report["tradeoff"]["basis"] != "register"
                 or report["tradeoff"]["usd_cents"] != {"low": 47000, "high": 47000}
@@ -320,6 +329,83 @@ def _check_payment_exposure():
         if (output.read_bytes() != expected
                 or report["cells_sha256"] != hashlib.sha256(expected).hexdigest()):
             raise ValueError("installed payment exposure changed the aggregate export")
+
+        # The 500-cent row removes two counts but loses to both larger value gains.
+        pending = {**added, "label": "unresolved"}
+        register["payments"].extend([
+            {**pending, "id": "4" * 32, "usd_cents": 1000},
+            {**pending, "id": "5" * 32, "usd_cents": 2000},
+            {**pending, "id": "6" * 32, "usd_cents": 3000},
+            {"baseline": "unknown", "candidate": "unknown", "label": "fraud",
+             "id": "7" * 32, "usd_cents": 500},
+        ])
+        original = run()
+        reviewed = run("--review-budget", "2")
+        review = {
+            "schema": "lure-payment-review-v1", "basis": "register",
+            "budget": 2, "informative": 4, "selected": 2,
+            "initial_width": {"payments": 5, "usd_cents": 7000},
+            "best_reduction": {"payments": {"low": 3, "high": 3},
+                               "usd_cents": {"low": 5000, "high": 5000}},
+            "remaining_width": {"payments": {"low": 2, "high": 2},
+                                "usd_cents": {"low": 2000, "high": 2000}},
+        }
+        if ("review" in original or "cells_sha256" not in original
+                or "review_list_sha256" in reviewed or reviewed != {**original, "review": review}):
+            raise ValueError("installed payment review changed the register bounds")
+
+        # At -1 at most one pending referral can be fraud. Even excluding the
+        # largest leaves the 1000- and 2000-cent payments as benign referrals.
+        burdened = run("--review-budget", "2", "--include-burden")
+        burden = {
+            "schema": "lure-payment-burden-v1", "basis": "register",
+            "missed_change": -1, "feasible": True,
+            "benign_referred": {"payments": {"low": 2, "high": 3},
+                                "usd_cents": {"low": 3000, "high": 6000}},
+        }
+        if "burden" in reviewed or burdened != {**reviewed, "burden": burden}:
+            raise ValueError("installed payment burden changed the register bounds or report")
+
+        worklist = folder / "private-list.json"
+        listed = run("--review-budget", "2", "--review-list-out", str(worklist))
+        payload = worklist.read_bytes()
+        if (worklist.stat().st_mode & 0o777 != 0o600
+                or listed != {**reviewed, "review_list_sha256": hashlib.sha256(payload).hexdigest()}
+                or json.loads(payload) != {
+                    "schema": "lurescope-payment-review-list-v1",
+                    "register_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                    "budget": 2, "ids": ["6" * 32, "5" * 32],
+                }):
+            raise ValueError("installed private review list lost ranking, privacy or provenance")
+
+        # Resolve only the 3000-cent payment. The list optimizes cents, not count.
+        after, changes = folder / "after.json", folder / "changes.json"
+        after.touch(mode=0o600, exist_ok=False)
+        reviewed_payment = next(row for row in register["payments"] if row["id"] == "6" * 32)
+        reviewed_payment["label"] = "fraud"
+        updated = run(path=after)
+        followup = invoke(
+            "payment-followup", str(source), str(worklist), str(after),
+            "--before-sha256", hashlib.sha256(source.read_bytes()).hexdigest(),
+            "--list-sha256", listed["review_list_sha256"],
+            "--after-sha256", hashlib.sha256(after.read_bytes()).hexdigest(),
+            "--changes-out", str(changes),
+        )
+        exported = changes.read_bytes()
+        if (changes.stat().st_mode & 0o777 != 0o600
+                or any(row["id"].encode() in exported for row in register["payments"])
+                or followup != {
+                    "schema": "lure-payment-followup-v1", "budget": 2, "total": 7,
+                    "selected": 2, "completed": 1, "partial": 0, "unchanged": 1,
+                    "before_cells_sha256": original["cells_sha256"],
+                    "after_cells_sha256": updated["cells_sha256"],
+                    "before": original["change"]["missed_fraud"],
+                    "after": updated["change"]["missed_fraud"],
+                    "planned_reduction": {"payments": 2, "usd_cents": 5000},
+                    "observed_reduction": {"payments": 1, "usd_cents": 3000},
+                    "changes_sha256": hashlib.sha256(exported).hexdigest(),
+                }):
+            raise ValueError("installed payment follow-up lost review progress or privacy")
 
 
 def _check_evidence_validators():

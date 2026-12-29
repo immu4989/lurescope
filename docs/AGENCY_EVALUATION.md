@@ -11,6 +11,18 @@ public dependency supports new capabilities. Run the offline
 Publish a reviewed new producer and update the consumer lock before a consumer
 release or a deployment evaluation claiming those capabilities.
 
+### Which offline check answers my question?
+
+| Decision | Evidence to retain privately | What it cannot establish |
+|---|---|---|
+| Can I rehearse this pilot? | [Pilot preflight](PRODUCER_COMPATIBILITY.md#pilot-preflight-opt-in-unreleased), with the import context and all three statuses | Release readiness or optional review-file support |
+| Did all received attempts reach the report? | [Replay the handoff](PILOT_ATTEMPT.md#let-a-second-reviewer-replay-the-accounting) and reconcile with the intake desk's separately approved log | A return omitted from both, participation or elapsed time |
+| Can we replace the release dependency? | [Locked v5 check and coordinated release procedure](PRODUCER_COMPATIBILITY.md#coordinated-release-procedure-not-performed) | Approval to publish or deploy |
+
+Keep a failed check in the record even when another environment passes.
+For example, a working local pair and a failing public dependency mean
+“source rehearsal only,” not “ready to distribute.”
+
 For subsequent private deployment evaluation, [opt-in HTTP metrics](HTTP_METRICS.md)
 keep operational failures/latency separate from model-quality evidence. Use one
 worker per scrape target, dedicated monitoring credentials, and independently
@@ -31,6 +43,51 @@ its evidence boundary, and explain what remains outside the measurement. More
 feature names or an OSCAL file alone do not establish operational readiness.
 None of these organizations endorses LureScope or LureBench.
 
+For an example of why repeatable evidence matters, see the independent
+evaluation discussion in [OMB M-25-22, p. 10](https://www.whitehouse.gov/wp-content/uploads/2025/02/M-25-22-Driving-Efficient-Acquisition-of-Artificial-Intelligence-in-Government.pdf#page=10).
+The [offline rehearsal](OPERATIONAL_PILOT.md#rehearse-a-five-slot-study-unreleased)
+helps teams practice accounting for every attempt. It deliberately uses
+public fixtures; it cannot substitute for an independent assessment using
+agency-defined data or establish that the evaluators were independent.
+
+### Does a new version help the same evaluators?
+
+[GAO-26-107859, p. 31 of the PDF](https://www.gao.gov/assets/gao-26-107859.pdf#page=31)
+reports that GSA officials described testing new versions to judge whether
+the changes justify their cost. A narrower question for this toolkit is
+whether the **same assigned evaluators** can verify an offline workflow on
+two revisions. A setup rehearsal does not measure a model's performance,
+price or value.
+
+Use two separately approved [pilot plans and returns](PILOT_ATTEMPT.md).
+For the unreleased LureBench `pilot-comparison` workflow, retain an approved
+one-to-one assignment before observing results. Include each first attempt
+even if it failed or stopped. Balance which revision comes first; a second
+run may benefit from cached dependencies or practice. Matching slot numbers
+alone is not evidence of matching people. Keep the participant map local.
+
+Example: 4 of 6 returned baseline attempts verified versus 3 of 4 returns
+on the candidate. Ignoring two absent candidate reports suggests a gain.
+With all six assignments, the candidate might instead have **one fewer**
+verification or **one more**. Check confirmed regressions individually before
+acting. Never treat an inconclusive result as evidence of equivalence.
+
+**Try it offline (unreleased).** From LureScope with a provisioned development
+environment and a reviewed sibling LureBench supporting `pilot-comparison`:
+
+```sh
+PYTHONPATH=../lurebench .venv/bin/python -B -m scripts.run_pilot_comparison_demo
+```
+
+The example runs seven synthetic bundles, replays the summary after reversing
+submission order, and checks that copying evidence between revisions fails.
+It prints aggregate counts and removes the temporary files. Both roles use
+the **same local code**. Revision identifiers, timing, failures and pairings
+are illustrative. For the 60-second deadline, look for **2–3 gains**,
+**1–3 losses** and **−1 to +2 net change**. A successful rehearsal checks
+the plumbing, not the installed public package or the merits of either build.
+If the comparison module is missing, it exits 2 without a result.
+
 ## Start with a bounded mission problem
 
 An agency security team could evaluate suspicious-message review workload and
@@ -46,6 +103,7 @@ payments, access permissions, or security policy based solely on a passing repor
 | Stage | Repository capability | Evidence still needed outside the repository |
 |---|---|---|
 | Reproduce the software path | [Synthetic operational pilot](OPERATIONAL_PILOT.md), source/wheel checks, installed pilot replay | Independent team reproduces the exact revision and records environment/setup failures |
+| Account for replication attempts | [Record a plan-bound return](PILOT_ATTEMPT.md) and [rehearse the handoff](OPERATIONAL_PILOT.md#rehearse-a-five-slot-study-unreleased) (unreleased) | Assign slots before kickoff, record the start/stop convention and separately establish who participated |
 | Approve a study before results | [Pilot Gate](PILOT_GATE.md), fixed control, explicit sample and workload limits | Mission owner, data approval, sampling frame, review protocol, trusted preregistration |
 | Keep labels independent | [External prediction workflow](EXTERNAL_PREDICTIONS.md) and fixed-vocabulary analyst log | Actual access separation, blinded review, label adjudication, protected held-out data |
 | Evaluate without dropping failures | [Shadow Inbox](SHADOW_INBOX.md), coverage/error/uncertain counts and exact per-metric bounds | Representative sampling and correct labels; small synthetic fixtures cannot establish effectiveness |

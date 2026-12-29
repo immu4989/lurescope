@@ -11,8 +11,13 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import logging
 import math
+import sys
+import threading
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import asdict
+from io import StringIO
 
 from .compatibility_evaluation import trial_accounting, trial_comparison, trial_handoff
 from .compatibility_groups import trial_group_comparison, trial_groups
@@ -20,6 +25,7 @@ from .compatibility_labels import conditional_reference_rates, reference_label_s
 from .compatibility_reviews import private_label_review, private_trial_review
 
 PROFILE = "lurescope-producer-capabilities-v5"
+PILOT_PROFILE = "lurescope-pilot-capabilities-v1"
 
 
 class _MissingCapability(Exception):
@@ -238,10 +244,92 @@ def check_compatibility():
     }
 
 
+@contextmanager
+def _quiet_pilot_probe():
+    """Reject incidental Python output, including handlers bound before redirect.
+
+    This is a synchronous diagnostic for reviewed code, not isolation for an
+    untrusted dependency. Other threads' log records use the existing factory.
+    """
+    previous = logging.getLogRecordFactory()
+    caller = threading.get_ident()
+    logged = False
+
+    def guard(*args, **kwargs):
+        nonlocal logged
+        if threading.get_ident() == caller:
+            logged = True
+            raise RuntimeError("unexpected pilot diagnostic")
+        return previous(*args, **kwargs)
+
+    # Prevent logging.warning() from configuring a permanent root handler
+    # bound to the temporary stderr stream in a fresh CLI process.
+    root = logging.getLogger()
+    placeholder = logging.NullHandler()
+    root.addHandler(placeholder)
+    logging.setLogRecordFactory(guard)
+    try:
+        with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
+            yield
+        if logged or out.getvalue() or err.getvalue():
+            raise ValueError("unexpected pilot output")
+    finally:
+        logging.setLogRecordFactory(previous)
+        root.removeHandler(placeholder)
+
+
+def check_pilot_compatibility():
+    """Test just the pilot APIs, separately from the v5 release gate."""
+    checks = []
+    for name, source, api in (
+        ("pilot-replication", "lurebench.pilot_replication",
+         ("replication_report", "replication_accounting")),
+        ("pilot-addendum", "lurebench.pilot_replication", ("addendum_report",)),
+        ("pilot-comparison", "lurebench.pilot_comparison", ("comparison_report",)),
+    ):
+        # Don't expose incidental producer output or turn an import failure in
+        # a later probe into apparent support for a partially installed build.
+        try:
+            with _quiet_pilot_probe():
+                # A broken local probe is a failed check, not a missing producer.
+                from .compatibility_pilot import addendum, comparison, replication
+
+                try:
+                    module = importlib.import_module(source)
+                except ImportError:
+                    raise _MissingCapability from None
+                _require(module, *api)
+                {"pilot-replication": replication, "pilot-addendum": addendum,
+                 "pilot-comparison": comparison}[name](module)
+            status = "supported"
+        except _MissingCapability:
+            status = "missing"
+        except (Exception, SystemExit):
+            status = "failed"
+        checks.append({"capability": name, "status": status})
+    return {
+        "profile": PILOT_PROFILE,
+        "compatible": all(item["status"] == "supported" for item in checks),
+        "checks": checks,
+        "scope": "finite in-memory checks of the imported pilot APIs; no providers",
+        "filesystem": "no evidence files; ordinary Python imports only",
+        "limitations": ["not the v5 release gate or an installation identity check",
+                        "does not run a model, verify a bundle or test local file permissions",
+                        "not certification or an assessment of real-world performance"],
+    }
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="lurescope check-compatibility", description=__doc__)
-    parser.parse_args(argv)
-    report = check_compatibility()
+    parser = argparse.ArgumentParser(prog="lurescope check-compatibility", description=__doc__,
+                                     allow_abbrev=False)
+    parser.add_argument("--pilot", action="store_true",
+                        help="only check replication, late evidence and comparison APIs in memory "
+                             "(separate from the default v5 profile)")
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args not in ([], ["-h"], ["--help"], ["--pilot"]):
+        parser.error("expected no arguments or --pilot; see --help")
+    options = parser.parse_args(args)
+    report = check_pilot_compatibility() if options.pilot else check_compatibility()
     print(json.dumps(report, sort_keys=True, indent=2, allow_nan=False))
     return 0 if report["compatible"] else 1
 

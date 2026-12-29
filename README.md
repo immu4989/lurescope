@@ -110,8 +110,9 @@ resource, not a government service.
 | Recheck the bundled detector on synthetic development cases without API keys | [Private local regression scoring and replay](docs/EXTERNAL_PREDICTIONS.md#score-the-bundled-detector-locally-unreleased) **(unreleased)** |
 | Score an approved request without receiving the assessor's labels | [Offline repeated-trial handoff evaluator](docs/EXTERNAL_PREDICTIONS.md#score-a-label-withheld-trial-request-offline-unreleased) **(unreleased)** |
 | Evaluate an inbox before enabling enforcement | [Shadow Inbox](#shadow-inbox-measure-before-enforcement) |
-| Could fewer missed payments hide a larger dollar exposure? | [Compare referrals on a private payment register and export totals without IDs](docs/PAYMENT_EXPOSURE.md) **(unreleased)** |
+| Could fewer misses mean higher exposure or more legitimate referrals? | Compare [counts and face value](docs/PAYMENT_EXPOSURE.md) and [legitimate referrals at a fixed miss count](docs/PAYMENT_BURDEN.md) **(unreleased)** |
 | Were failed or missing payment decisions dropped before comparison? | [Reconcile the source list, two policy exports and labels offline](docs/PAYMENT_RECONCILIATION.md) **(unreleased)** |
+| Which missing records would narrow the comparison most? | [Plan a private worklist](docs/PAYMENT_REVIEW.md), then [check what the review resolved](docs/PAYMENT_FOLLOWUP.md) **(unreleased)** |
 | Check missed fraud and legitimate referrals when some cases are unresolved | [Try the offline worksheet](docs/ROUTING_AUDIT.md#try-eight-aggregate-values) or [audit both queues together](docs/ROUTING_AUDIT.md) **(unreleased)** |
 | Count reviews that missed their deadline, including overdue open cases | [Measure delay locally and export period totals without case IDs](docs/REVIEW_DELAY.md) **(unreleased)** |
 | Report delays when cases were already open at intake | [Keep inherited overdue work separate from deadlines in this window](docs/REVIEW_WINDOW.md) **(unreleased)** |
@@ -128,8 +129,10 @@ resource, not a government service.
 | Check whether disputed labels could reverse a claimed detector improvement | [Private browser review and independent CLI inspection](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
 | Inspect error-rate changes without treating uncertain class sizes as fixed | [Exact fractions, missing classes and full review coverage](docs/EVIDENCE_EXPLORER.md#reference-label-counts-and-conditional-rates) **(unreleased)** |
 | Check a private study delivery against a separately retained manifest digest | [Offline transfer check and reviewer steps](docs/REVIEW_TRANSFER.md) **(unreleased)** |
-| Check whether the installed producer actually supports the evaluation workflow | [14 offline compatibility checks](docs/PRODUCER_COMPATIBILITY.md) **(unreleased)** |
+| Will this installation support the evaluation? | [14 producer checks](docs/PRODUCER_COMPATIBILITY.md) or [check the three pilot APIs in memory](docs/PRODUCER_COMPATIBILITY.md#pilot-preflight-opt-in-unreleased) **(unreleased)** |
 | Run a reproducible, synthetic operational pilot | [One-command pilot and its limits](docs/OPERATIONAL_PILOT.md) |
+| Account for failed or missing pilot runs | [Record attempts and reconcile gaps privately](docs/PILOT_ATTEMPT.md) or [rehearse a five-slot study offline](docs/OPERATIONAL_PILOT.md#rehearse-a-five-slot-study-unreleased) **(unreleased)** |
+| Did a new revision help the same evaluators? | [Compare matched attempts](docs/AGENCY_EVALUATION.md#does-a-new-version-help-the-same-evaluators) without dropping teams that stopped reporting **(unreleased)** |
 | Plan an agency or independent organizational evaluation | [Evaluation path, evidence gates, and remaining gaps](docs/AGENCY_EVALUATION.md) |
 | Review declared software dependencies and their relationships | [Checked lockfile SBOM projection and limits](docs/LOCK_SBOM.md) **(unreleased)** |
 | Verify built wheel contents before installation | [Integrity gate, exact source checks and limitations](docs/WHEEL_INTEGRITY.md) **(unreleased)** |

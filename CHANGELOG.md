@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- [`check-compatibility --pilot`](docs/PRODUCER_COMPATIBILITY.md#pilot-preflight-opt-in-unreleased)
+  tests replication, late evidence and matched comparisons before collection,
+  without writing pilot files. The default v5 release check remains separate.
+
+- [Compare two pilot revisions](docs/AGENCY_EVALUATION.md#does-a-new-version-help-the-same-evaluators)
+  on matched assignments with a synthetic, offline rehearsal. The demonstration
+  uses the same local code for both roles; it is not a measurement of two releases.
+
+- [`pilot-attempt`](docs/PILOT_ATTEMPT.md) records a failed or stopped
+  attempt, or derives a verified outcome from a pinned synthetic pilot bundle.
+  Pilot verification now checks the reviewed fixture order, subjects, label
+  reasons and registered plan. A [five-slot rehearsal](docs/OPERATIONAL_PILOT.md#rehearse-a-five-slot-study-unreleased)
+  exercises the handoff to LureBench offline, including private follow-up
+  and rejection of replay after a setup failure is omitted. Its optional
+  `--addendum` reconciles a late failure and a recovered duration without
+  overwriting the initial report.
+
+- [`payment-exposure --missed-change K --include-burden`](docs/PAYMENT_BURDEN.md)
+  bounds changes in legitimate referral count and associated face value
+  for a given change in missed fraud. Default reports remain unchanged.
+
+- [`payment-followup`](docs/PAYMENT_FOLLOWUP.md) checks whether the
+  planned reviews narrowed uncertainty, separating partial responses
+  from complete and unchanged records.
+
+- [Plan evidence reviews](docs/PAYMENT_REVIEW.md) with
+  `payment-exposure --review-budget K`. Count and face-value objectives
+  are separate. `--review-list-out` saves a private, cents-first list of IDs.
+
 - The offline dependency reviewer now accepts `--inspect` with
   [`--check-closure`](docs/DEPENDENCY_CLOSURE.md) to check transitive
   requirements, extras and Python compatibility. The default installed

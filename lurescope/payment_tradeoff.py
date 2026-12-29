@@ -2,7 +2,7 @@
 
 from itertools import accumulate
 
-from .payment_exposure import _REFERRAL, _if_label, _validate
+from .payment_exposure import _miss_interval, _validate
 
 
 def payment_tradeoff(data: dict, missed_change: int) -> dict:
@@ -19,9 +19,7 @@ def payment_tradeoff(data: dict, missed_change: int) -> dict:
     first = initial = 0
     prices = []
     for row in data["payments"]:
-        before = _REFERRAL[row["baseline"]]
-        after = _REFERRAL[row["candidate"]]
-        low, high = _if_label((before[0] - after[1], before[1] - after[0]), row["label"], "fraud")
+        low, high = _miss_interval(row)
         first += low
         initial += low * row["usd_cents"]
         prices.extend([row["usd_cents"]] * (high - low))

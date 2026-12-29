@@ -77,6 +77,11 @@ def _if_label(interval: _Interval, label: str, required: str) -> _Interval:
     return interval if label == required else (0, 0)
 
 
+def _miss_interval(row: dict) -> _Interval:
+    old, new = _REFERRAL[row["baseline"]], _REFERRAL[row["candidate"]]
+    return _if_label((old[0] - new[1], old[1] - new[0]), row["label"], "fraud")
+
+
 def _add_pair(report: dict, baseline: str, candidate: str, label: str, cents: int) -> None:
     old = _REFERRAL[baseline]
     new = _REFERRAL[candidate]

@@ -23,6 +23,8 @@ The candidate misses between zero and three fewer fraud-labeled payments,
 but the missed face value rises by $464–$474. This is not a loss estimate,
 payment decision or measure of savings.
 
+Next: [plan one evidence review](PAYMENT_REVIEW.md) on the same demo.
+
 ## Check a delivery
 
 Use exactly these five regular, single-link `0600` files in a trusted

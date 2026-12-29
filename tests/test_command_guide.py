@@ -95,6 +95,12 @@ def test_plain_groups_and_summaries_match_deterministic_json(capsys, args):
     ("export sarif", "mandate"),
     ("referral", "referral-shift"),
     ("payment dollars", "payment-exposure"),
+    ("payment review budget", "payment-exposure"),
+    ("payment burden", "payment-exposure"),
+    ("payment partial", "payment-followup"),
+    ("pilot replication", "pilot-attempt"),
+    ("pilot compatibility", "check-compatibility"),
+    ("pilot preflight", "check-compatibility"),
     ("payment gaps", "reconcile-payments"),
     ("offline", "commands"),
     ("print scorecard", "scorecard-report"),
@@ -108,6 +114,13 @@ def test_task_search_returns_all_visible_hits_and_synonyms(capsys, query, requir
         visible = " ".join(row.values()).lower()
         if all(term in visible for term in query.split()):
             assert row in hits
+
+
+def test_pilot_search_distinguishes_diagnostics_from_recording_attempts(capsys):
+    diagnostic = _rows(capsys, "--find", "pilot diagnostics")[0]
+    assert diagnostic["name"] == "check-compatibility"
+    assert "--pilot" in diagnostic["summary"]
+    assert _rows(capsys, "--find", "pilot replication")[0]["name"] == "pilot-attempt"
 
 
 def test_terms_are_case_insensitive_substrings_combined_with_and(capsys):

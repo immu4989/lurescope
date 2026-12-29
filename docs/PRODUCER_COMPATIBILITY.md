@@ -102,6 +102,56 @@ is absent; those skips are not evidence of support. Small-confidence policy
 validation also rejects the known unsafe older bound backend at runtime, rather
 than relying solely on a test or release gate.
 
+## Pilot preflight (opt-in, unreleased)
+
+Before collecting [pilot attempts](PILOT_ATTEMPT.md), run
+`lurescope check-compatibility --pilot` to test whether the imported LureBench
+can account for planned attempts, add late returns and compare two studies.
+The `lurescope-pilot-capabilities-v1` profile runs only `pilot-replication`,
+`pilot-addendum` and `pilot-comparison`, in that order. Omit `--pilot` to run
+the unchanged v5 gate.
+
+From LureScope with its locked environment already installed, run **one
+block at a time**. Keep the exit code with its report. A shell normally
+returns only the last command's status.
+
+**Locked:** expect three missing checks (exit 1) with public 0.11.0.
+
+```sh
+env -u PYTHONPATH .venv/bin/python -B -I -m lurescope.compatibility --pilot
+```
+
+**Paired:** expect three supported checks (exit 0) with the reviewed sibling.
+
+```sh
+PYTHONPATH=../lurebench .venv/bin/python -B -m lurescope.compatibility --pilot
+```
+
+**Handoff template.** Record observed results, not the expectations above.
+If the import origin was not checked independently, mark it unverified.
+Never paste local paths, environment variables or private records.
+
+```text
+Pilot v1, locked: origin verified/unverified | exit __ | __/3 supported | missing/failed: __
+Pilot v1, paired: origin verified/unverified | exit __ | __/3 supported | missing/failed: __
+Release v5, locked: not tested unless run separately
+```
+
+`supported` means the capability passed these finite probes. All three must
+pass for `compatible: true` (exit **0**). If the check exits **1**, look for:
+
+- `missing`: the producer module could not be imported or a required
+  callable is unavailable. Check the producer import and its dependencies.
+- `failed`: inspect the named capability for malformed results or unsafe behavior.
+
+Invalid arguments, including repeated or abbreviated `--pilot`, exit **2**.
+
+The probes use synthetic data in memory, including an unsuccessful attempt.
+Apart from Python imports, they use no files, bundles, network, models, providers
+or credentials. They do not verify CLI I/O or provenance, certify an installation
+or establish release readiness. A paired pass clears neither a locked failure
+nor the separate v5 gate.
+
 ## Coordinated release procedure (not performed)
 
 1. Review both diffs and independently reproduce producer tests, numerical

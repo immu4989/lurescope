@@ -31,7 +31,71 @@ requires all ten pre-registered Pilot Gate checks to pass.
 Creation is atomic: work happens in a new private sibling directory, every
 binding is reverified, and only then is the directory renamed to the requested
 path. Existing outputs are never overwritten. On POSIX systems the directory is
-mode `0700` and every artifact is mode `0600`.
+mode `0700` and every artifact is mode `0600`. The source verifier requires
+single-link regular files: use separate copies, not hard links. It checks
+the inventory before reading artifact contents and again before returning.
+
+## Rehearse a five-slot study (unreleased)
+
+**Which slots need a report, and which need only a time?**
+From the LureScope checkout, use a provisioned development environment and a
+reviewed sibling LureBench checkout with `pilot-replication` and private
+follow-up support:
+
+```sh
+PYTHONPATH=../lurebench .venv/bin/python -B -m scripts.run_replication_demo
+```
+
+The rehearsal accepts no inputs and sends nothing. It creates two separate
+synthetic pilot bundles in temporary private storage, records four
+[attempts](PILOT_ATTEMPT.md) against a five-slot plan and cleans up. A setup
+failure and a stopped run are simulated; the fifth slot stays empty. The
+120-second duration is an example at the deadline, not a measured runtime.
+
+The demo uses `--followup-out` to save a coordinator-only file (single-link
+`0600` in a trusted `0700` temporary directory). It checks the exact contents,
+then replays the reports in reverse order with `--verify` and `--verify-followup`.
+Only synthetic counts and check results appear on stdout, never slot lists,
+paths or digests. No one is contacted.
+
+| Question | Expected answer |
+|---|---|
+| How many reports came back? | 4 of 5; not 4 successful runs |
+| What does the demo check privately? | `missing_slots`: `[5]`; `untimed_verified_slots`: `[2]`. The setup failure and stop belong on neither list. |
+| How many verifications are possible? | 2–3 of 5; only the missing slot could add one |
+| How many could have met the deadline? | 1–3 of 5; one verified run lacks a time and one slot is missing |
+| What does replay catch? | Both files match byte-for-byte after reordering. A duplicate is rejected. Omitting the setup failure fails each check separately. |
+
+These are bounds on the planned slots, not confidence intervals or a study
+of five independent teams. Matching bytes and private permissions do not
+prove who ran the pilot, whether the times are accurate or whether all
+returns were supplied initially. The displayed counts are a teaching example,
+not a replayable submission. For retained evidence and path requirements,
+see the [attempt guide](PILOT_ATTEMPT.md#who-needs-follow-up).
+
+This command selects paired source. To check the accounting APIs without
+creating files, run the [pilot preflight](PRODUCER_COMPATIBILITY.md#pilot-preflight-opt-in-unreleased)
+first. The demo exits **2** without results if
+the follow-up API is missing, even if summary-only reporting is available.
+Run the separate [locked check](PRODUCER_COMPATIBILITY.md) before relying on
+a published dependency. Its v5 checks do not cover `pilot-replication`.
+
+### What if evidence arrives later?
+
+From the same checkout with addendum support, run:
+
+```sh
+PYTHONPATH=../lurebench .venv/bin/python -B -m scripts.run_replication_demo --addendum
+```
+
+The original report stays at 4 of 5 returns, **2–3 verified** and **1–3
+within target**. The fifth slot now reports a run failure. A recovered
+duration for the second verified bundle, 121 seconds, misses the 120-second
+target. The new evidence narrows the ranges to **2 verified and 1 within
+target** out of five. This is a change in what we know about the original
+attempts, not a drop in performance or permission to retry. Use the
+[retained-evidence example](PILOT_ATTEMPT.md#add-a-late-report) to reproduce
+the checks with separate files.
 
 ## Evidence produced
 
@@ -69,9 +133,12 @@ from another run is not sufficient. `build_lureeval_statement(...,
 refresh_gate=False)` supports unsigned, read-only reconstruction without creating
 a receipt file; the normal publication API still signs/writes when requested.
 
-The saved Shadow report must have an offset-bearing timestamp at or after the
-run. The operational receipt cannot predate its run, report, gate or signed
-evidence. These are internal ordering checks, **not trusted time**. Existing
+The verifier matches the exact synthetic system reference and pilot criteria,
+the summary's salted privacy profile, the ordered fixture commitments and
+label reasons, and the rendered report and gate. It checks offset-bearing
+timestamps in workflow order: run start, fixture proofs, label events, final
+Shadow report, gate, signed evidence, then receipt. Equal instants are allowed.
+These are internal ordering checks, **not trusted time**. Existing
 receipt IDs/timestamps and syntactically valid historical producer-version
 declarations are retained during reconstruction; version strings do not prove
 which executable ran. Same-format historical evidence is accepted only if its
