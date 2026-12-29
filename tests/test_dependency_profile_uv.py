@@ -72,8 +72,9 @@ def _run(script, repository, alerts, code, *options):
     assert "packaging" in imports
     assert imports.isdisjoint({
         "lurebench", "lurescope", "accelerate", "torch", "transformers", "PIL", "matplotlib",
-        "sklearn", "fastapi",
+        "sklearn", "fastapi", "numpy", "scipy", "joblib", "uvicorn",
     })
+    return result.stdout
 
 
 def _target():
@@ -183,24 +184,24 @@ def test_incomplete_snapshot_on_real_lock(tmp_path, mixed):
     assert report["counts"]["affected"] == report["counts"]["not_evaluated"] == int(mixed)
 
 
-@pytest.mark.skipif("LURE_PROFILE_PIP" not in os.environ, reason="opt in with pinned pip Python")
-@pytest.mark.parametrize("case", ["match", "stale", "unexpected"])
-def test_real_pip_inspect_detects_package_and_metadata_drift(tmp_path, case):
-    """Produce pip's real format from synthetic metadata, without installing anything."""
+def _pip_profile(tmp_path, *flags):
     project, _, package, version, _ = _target()
     repository = f"example/{project}"
     alerts = tmp_path / "alerts.json"
     alerts.write_text(json.dumps([_alert(repository, package, version)]))
-    script = "check_dependency_profile.py"
-    plan = tmp_path / "core.json"
-    _run(script, repository, alerts, 0, "--uv", UV, "--out", plan)
-    proposed = json.loads(plan.read_bytes())
-    target = tmp_path / "site-packages"
-    target.mkdir()
+    plan = tmp_path / "plan.json"
+    _run("check_dependency_profile.py", repository, alerts, 0, "--uv", UV, *flags, "--out", plan)
+    return repository, alerts, json.loads(plan.read_bytes())
+
+
+def _pip_inspect(target, proposed, headers, *, stale=False, unexpected=False):
+    """Produce pip's real format from synthetic metadata, without installing anything."""
+    # Keep metadata_location fixed when replaying with a changed declaration.
+    target.mkdir(exist_ok=True)
 
     def add(name, version, headers=()):
         info = target / f"{name.replace('-', '_')}-{version}.dist-info"
-        info.mkdir()
+        info.mkdir(exist_ok=True)
         (info / "METADATA").write_text(
             f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n"
             + "".join(f"{header}\n" for header in headers)
@@ -216,20 +217,19 @@ def test_real_pip_inspect_detects_package_and_metadata_drift(tmp_path, case):
         for extra, requirements in extras.items()
         for requirement in requirements
     ]
-    stale = case == "stale"
     if stale:
         # Omit just one unselected requirement, keeping its extra and the same root version.
         optional.pop()
     requirements = [*root["dependencies"], *optional]
-    add(project, root["version"], [
+    add(root["name"], root["version"], [
         f"Requires-Python: {root['requires-python']}",
         *(f"Provides-Extra: {extra}" for extra in extras),
         *(f"Requires-Dist: {requirement}" for requirement in requirements),
     ])
     for item in proposed["inventory"]["selected_packages"]:
-        add(item["name"], item["version"])
-    unexpected = case == "unexpected"
+        add(item["name"], item["version"], headers.get(item["name"], ()))
     if unexpected:
+        _, package, version, _ = PROFILES[root["name"]]
         add(package, version)
 
     raw = subprocess.check_output([
@@ -238,6 +238,18 @@ def test_real_pip_inspect_detects_package_and_metadata_drift(tmp_path, case):
     ], timeout=45)
     assert json.loads(raw)["pip_version"] == "26.3"
     assert b"private-metadata-test-sentinel" in raw
+    return raw, requirements
+
+
+@pytest.mark.skipif("LURE_PROFILE_PIP" not in os.environ, reason="opt in with pinned pip Python")
+@pytest.mark.parametrize("case", ["match", "stale", "unexpected"])
+def test_real_pip_inspect_detects_package_and_metadata_drift(tmp_path, case):
+    repository, alerts, proposed = _pip_profile(tmp_path)
+    script = "check_dependency_profile.py"
+    target = tmp_path / "site-packages"
+    stale = case == "stale"
+    unexpected = case == "unexpected"
+    raw, requirements = _pip_inspect(target, proposed, {}, stale=stale, unexpected=unexpected)
     snapshot = tmp_path / "inspect.json"
     snapshot.write_bytes(raw)
     output = tmp_path / "installed.json"
@@ -263,3 +275,104 @@ def test_real_pip_inspect_detects_package_and_metadata_drift(tmp_path, case):
     assert str(target) not in rendered
     assert all(requirement not in rendered for requirement in requirements)
     assert snapshot.read_bytes() == raw
+
+
+def _closure_stubs(pins):
+    # Synthetic core graph, not a claim about the published wheels. Keep the
+    # requested extras gated so reaching every pin requires following them.
+    requires = {
+        "anyio": ["idna"],
+        "fastapi": ["annotated-doc", "pydantic", "starlette", "typing-extensions",
+                    "typing-inspection"],
+        "starlette": ["anyio"],
+        "pydantic": ["annotated-types", "pydantic-core", "typing-extensions", "typing-inspection"],
+        "pydantic-core": ["typing-extensions"],
+        "typing-inspection": ["typing-extensions"],
+        "uvicorn": [
+            "click>=7", "h11", "httptools; extra == 'standard'",
+            "python-dotenv; extra == 'standard'", "pyyaml; extra == 'standard'",
+            "watchfiles; extra == 'standard'", "websockets; extra == 'standard'",
+        ],
+        "watchfiles": ["anyio"],
+        "lurebench": [
+            "joblib>=1.3; extra == 'train'", "scikit-learn>=1.6,<1.7; extra == 'train'",
+            "cryptography>=42; extra == 'receipts'",
+        ],
+        "scikit-learn": ["joblib>=1.2", "numpy>=1.19", "scipy>=1.6", "threadpoolctl>=3.1"],
+        "scipy": ["numpy>=1.24"],
+    }
+    # uv's active platform pins vary across interpreters.
+    if "uvloop" in pins:
+        requires["uvicorn"].append("uvloop; extra == 'standard'")
+    if "colorama" in pins:
+        requires["click"] = ["colorama"]
+    if "cffi" in pins:
+        requires["cryptography"] = ["cffi"]
+    if "pycparser" in pins:
+        requires["cffi"] = ["pycparser"]
+    headers = {name: [f"Requires-Dist: {req}" for req in rows] for name, rows in requires.items()}
+    headers["uvicorn"].append("Provides-Extra: standard")
+    headers["lurebench"].extend(["Provides-Extra: train", "Provides-Extra: receipts"])
+    # All seven root dependencies and every stub clause should be active once.
+    return headers, 7 + sum(len(rows) for rows in requires.values())
+
+
+@pytest.mark.skipif("LURE_PROFILE_PIP" not in os.environ, reason="opt in with pinned pip Python")
+def test_real_pip_inspect_closure(tmp_path):
+    flags = ()
+    repository, alerts, proposed = _pip_profile(tmp_path, *flags)
+    pins = {item["name"] for item in proposed["inventory"]["selected_packages"]}
+    headers, active = _closure_stubs(pins)
+    script = "check_dependency_profile.py"
+    target = tmp_path / "site-packages"
+
+    def check(label, metadata, issues):
+        raw, _ = _pip_inspect(target, proposed, metadata)
+        snapshot = tmp_path / f"{label}-inspect.json"
+        snapshot.write_bytes(raw)
+        options = ["--uv", UV, *flags, "--inspect", snapshot]
+        baseline = tmp_path / f"{label}-v2.json"
+        summary_v2 = json.loads(_run(script, repository, alerts, 0, *options, "--out", baseline))
+        v2 = json.loads(baseline.read_bytes())
+        assert v2["schema"] == "lure-installed-profile-v2"
+        assert v2["status"] == "matches_profile"
+        assert v2["project_metadata"]["status"] == "match"
+        assert v2["alert_counts"]["affected"] == 0
+        assert v2["profile"] == proposed
+        assert "closure" not in v2 and "closure" not in summary_v2
+
+        closure = {
+            "status": "drift" if issues else "match",
+            "counts": {"reachable": len(pins) + 1, "active_requirements": active,
+                       "issues": len(issues)},
+        }
+        status = "drift" if issues else "matches_profile"
+        code = 1 if issues else 0
+        output = tmp_path / f"{label}-v3.json"
+        for operation in ("--out", "--verify"):
+            stdout = _run(script, repository, alerts, code, *options,
+                          "--check-closure", operation, output)
+            # Keep all existing counts and never include the issue list on stdout.
+            assert json.loads(stdout) == {**summary_v2, "status": status, "closure": closure}
+        report = json.loads(output.read_bytes())
+        assert report["schema"] == "lure-installed-profile-v3"
+        assert report["status"] == status
+        assert report["closure"] == {**closure, "issues": issues}
+        for key in ("profile", "inspect_sha256", "pip_version", "project_metadata", "packages",
+                    "counts", "alerts", "alert_counts"):
+            assert report[key] == v2[key]
+        root_only = "root_dependency_declarations_only_not_build_or_transitive_metadata"
+        assert set(v2["limitations"]) - {root_only} <= set(report["limitations"])
+        rendered = output.read_text() + stdout
+        assert "private-metadata-test-sentinel" not in rendered
+        assert str(target) not in rendered
+        assert "numpy<2" not in rendered
+        assert snapshot.read_bytes() == raw
+        return snapshot, output
+
+    _, clean = check("match", headers, [])
+    # Change only a transitive requirement, leaving every installed pin intact.
+    changed = {**headers, "scipy": ["Requires-Dist: numpy<2"]}
+    snapshot, _ = check("drift", changed, [{"package": "scipy", "kind": "version_mismatch"}])
+    _run(script, repository, alerts, 2, "--uv", UV, *flags, "--inspect", snapshot,
+         "--check-closure", "--verify", clean)

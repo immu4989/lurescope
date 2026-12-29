@@ -135,6 +135,7 @@ resource, not a government service.
 | Verify built wheel contents before installation | [Integrity gate, exact source checks and limitations](docs/WHEEL_INTEGRITY.md) **(unreleased)** |
 | Build with a reviewed toolchain inventory | [Hash-pinned build environment and offline wheelhouse](docs/BUILD_ENVIRONMENT.md) **(unreleased)** |
 | Audit runtime and build dependencies separately | [Exact advisory coverage and retained diagnostics](docs/DEPENDENCY_AUDIT.md) **(unreleased)** |
+| Check for missing or incompatible transitive dependencies | [Review installed dependency chains offline](docs/DEPENDENCY_CLOSURE.md) **(unreleased)** |
 
 New source-branch features are **not yet in PyPI 0.11.0 or necessarily the hosted
 lab**. Evidence inspection is not certification or a guarantee of safety.

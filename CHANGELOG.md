@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The offline dependency reviewer now accepts `--inspect` with
+  [`--check-closure`](docs/DEPENDENCY_CLOSURE.md) to check transitive
+  requirements, extras and Python compatibility. The default installed
+  report stays at v2; use the flag to write or replay v3.
+
 - `reconcile-payments` checks a pinned five-file delivery against
   payment control totals. It retains missing rows and reports them
   separately from explicit unknown decisions and unresolved labels.
