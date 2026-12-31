@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Security
+- Updated Certifi for the development HTTP client and set a minimum
+  Setuptools version for isolated builds.
+- Replaced Matplotlib and its Pillow dependency with `resvg-py` for optional
+  scorecard PNGs. The layout changes, not the scoring. Recreate the environment
+  with `uv sync --locked --extra viz` to avoid retaining obsolete packages.
+  The serving dependency on LureBench 0.11.0 is unchanged.
+- Refuse to replace a scorecard PNG when the renderer cannot draw
+  distinct percentage labels, as on a host without system fonts.
+
 ## 0.11.0 — 2026-08-27
 
 ### Added

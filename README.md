@@ -391,6 +391,13 @@ Read the pattern, not the cells. Normalization drives the `homoglyph` and `zero-
 python scripts/robustness_scorecard.py --data <corpus.jsonl> --out-md SCORECARD.md --out-png docs/assets/scorecard.png
 ```
 
+For PNG output from either scorecard, run `uv sync --locked --extra viz`
+in a fresh checkout environment and use its Python. Rendering uses
+`resvg-py` and a system font (e.g. DejaVu Sans), without Matplotlib or
+Pillow. Markdown output does not need the visualization extra.
+If the renderer cannot distinguish two different percentage labels, it
+stops before writing the PNG. Install a supported system font and retry.
+
 ## Cross-model: do LLM detectors survive?
 
 The scorecard above uses two token detectors. The natural next question is whether an LLM-as-classifier — which reads meaning rather than tokens — survives the same attacks, and whether the semantic paraphrase is the attack that finally bites. Running the `llm-judge` detector across five models (via one OpenRouter key) over 120 fraud lures answers it:

@@ -37,6 +37,7 @@ from lurebench.attacks.llm import LLMParaphraseAttack
 from lurebench.detectors import get_detector
 from lurebench.generate import get_generator
 
+from lurescope.scorecard_png import preflight_scorecard_png, write_scorecard_png
 from lurescope.service import _DEFAULT_TFIDF, _as_lure
 
 CHAR_ATTACKS = ["homoglyph", "leet", "zero-width", "whitespace"]
@@ -302,45 +303,7 @@ def to_markdown(card, corpus_label, judges, attacker) -> str:
 
 
 def to_png(card, path, corpus_label) -> bool:
-    try:
-        import matplotlib
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        from matplotlib.colors import LinearSegmentedColormap
-    except ImportError:
-        return False
-    import math
-    attacks = card["attacks"]
-    dets = list(card["detectors"])
-    raw = [[card["detectors"][d]["attacks"][a]["evasion"] for a in attacks] for d in dets]
-    data = [[(math.nan if v is None else v) for v in drow] for drow in raw]
-    ylabels = [f"{d}\n(recall {card['detectors'][d]['clean_recall']:.0%})" for d in dets]
-    cmap = LinearSegmentedColormap.from_list("evasion", ["#f6f7f5", "#e5534b", "#7a1712"])
-    cmap.set_bad("#e3e5e0")  # N/A cells (no clean catches) render neutral gray
-    fig, ax = plt.subplots(figsize=(1.3 * len(attacks) + 4.0, 0.66 * len(dets) + 1.8))
-    im = ax.imshow(data, cmap=cmap, vmin=0.0, vmax=1.0, aspect="auto")
-    ax.set_xticks(range(len(attacks)))
-    ax.set_xticklabels(attacks, fontsize=11)
-    ax.set_yticks(range(len(dets)))
-    ax.set_yticklabels(ylabels, fontsize=9)
-    ax.set_xlabel("attack", fontsize=11)
-    for i, drow in enumerate(raw):
-        for j, v in enumerate(drow):
-            label = "—" if v is None else f"{v:.0%}"
-            hot = v is not None and v >= 0.45
-            ax.text(j, i, label, ha="center", va="center",
-                    color="white" if hot else "#14171c", fontsize=10, fontweight="bold")
-    ax.axhline(1.5, color="#2a313c", linewidth=2)  # separate baselines from judges
-    ax.set_title(
-        f"LureScope cross-model robustness — fraud-lure evasion rate\n{corpus_label} · "
-        f"{card['n_fraud']} lures · lower is more robust",
-        fontsize=12.5, pad=12,
-    )
-    fig.colorbar(im, ax=ax, fraction=0.045, pad=0.03).set_label("evasion rate", fontsize=10)
-    fig.tight_layout()
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    return True
+    return write_scorecard_png(card, path, corpus_label, cross_model=True)
 
 
 def _load_cache(path):
@@ -374,7 +337,7 @@ def main(argv=None) -> int:
     ap.add_argument("--label", default=None)
     ap.add_argument("--out-md", default=None)
     ap.add_argument("--out-json", default=None)
-    ap.add_argument("--out-png", default=None)
+    ap.add_argument("--out-png", default=None, help="write a heatmap PNG (needs lurescope[viz])")
     args = ap.parse_args(argv)
 
     if not os.environ.get("OPENROUTER_API_KEY"):
@@ -384,6 +347,9 @@ def main(argv=None) -> int:
     if not lures:
         raise SystemExit(f"no fraud lures in {args.data}")
     label = args.label or os.path.basename(args.data)
+    expected_panel = ["tfidf-logreg", "heuristic-v0"] + [f"judge:{m}" for m in args.judges]
+    if args.out_png:
+        preflight_scorecard_png(expected_panel, ATTACKS, len(lures), label, cross_model=True)
     print(f"{len(lures)} fraud lures · {len(args.judges)} judges · attacker {args.attacker}")
 
     dets = build_detectors(args.judges)
@@ -407,7 +373,7 @@ def main(argv=None) -> int:
             json.dump(card, fh, indent=2)
     if args.out_png:
         ok = to_png(card, args.out_png, label)
-        print("wrote heatmap" if ok else "matplotlib missing; no PNG")
+        print("wrote heatmap" if ok else "resvg-py missing; skipped PNG (install lurescope[viz])")
     return 0
 
 
