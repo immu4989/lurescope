@@ -29,7 +29,7 @@ jobs:
         with:
           node-version: 24
       - name: Install
-        run: uv sync --frozen --python "${{ matrix.python-version }}" --extra dev
+        run: uv sync --locked --python "${{ matrix.python-version }}" --extra dev
       - name: Lint
         run: uv run --frozen ruff check lurescope tests scripts
       - name: Test
@@ -54,9 +54,17 @@ jobs:
       - name: Test browser engine
         if: matrix.python-version == '3.12'
         run: node --test tests/browser_engine.test.cjs tests/evidence_explorer.test.cjs
+      - name: Test optional PNG rendering
+        if: matrix.python-version == '3.12'
+        run: uv run --locked --extra dev --extra viz pytest -q tests/test_scorecard_png.py
       - name: Build distributions
         if: matrix.python-version == '3.12'
         run: uv build
+      - name: Verify wheel and source dependency metadata
+        if: matrix.python-version == '3.12'
+        env:
+          LURE_DIST_DIR: dist
+        run: uv run --frozen pytest -q tests/test_distribution_dependencies.py
 
   container:
     runs-on: ubuntu-latest

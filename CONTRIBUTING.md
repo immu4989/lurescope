@@ -61,16 +61,30 @@ matching Python exactly. Please do something equivalent and say so in the PR.
 
 ```bash
 git clone https://github.com/immu4989/lurescope && cd lurescope
-uv sync --extra dev
+uv sync --locked --extra dev
 uv run pytest -q
 uv run ruff check lurescope tests scripts
 uv run --frozen --extra dev python scripts/run_golden_pilot.py \
   --out ./golden-shadow-pilot
 ```
 
-CI uses `uv 0.12.3` and `uv sync --frozen`. If a dependency changes, run
+CI uses `uv 0.12.3` and `uv sync --locked`. If a dependency changes, run
 `uv lock`, review the package and hash changes in `uv.lock`, and commit the
 updated lockfile with the manifest change.
+
+After `uv build` into a clean `dist/`, run
+`LURE_DIST_DIR=dist uv run --frozen pytest -q tests/test_distribution_dependencies.py`.
+This compares each extra's active project requirements to the wheel and
+source archive on the current platform for Python 3.10–3.13. The check
+does not resolve transitive dependencies or inspect existing installations.
+
+With the renderer installed, the scorecard CLIs check PNG layout and fonts
+before scoring. A chart allows at most 30 judges plus two baselines, or 16
+two-row detectors, and 16 columns. Long labels can hit the 4096-pixel limit
+sooner. Omit `--out-png` for larger JSON/Markdown panels.
+
+To exercise the PNG renderer as well as its missing-extra fallback, run
+`uv run --locked --extra dev --extra viz pytest -q tests/test_scorecard_png.py`.
 
 Optional but recommended:
 

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=84.1.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -45,9 +45,12 @@ dependencies = [
 [project.optional-dependencies]
 # ruff is pinned: an unpinned linter installs a newer default rule set in CI than
 # the one used locally, which is how LureBench's CI went red on a green commit.
-dev = ["build>=1.2", "pytest", "httpx", "jsonschema>=4.23", "ruff>=0.15,<0.17"]
-# Only needed to render the scorecard heatmap PNG; the markdown/JSON need nothing extra.
-viz = ["matplotlib>=3.6"]
+dev = [
+  "build>=1.2", "pytest", "httpx", "certifi>=2026.10.19",
+  "jsonschema>=4.23", "ruff>=0.15,<0.17",
+]
+# Rasterize our own scorecard markup without the affected Pillow dependency.
+viz = ["resvg-py>=0.6,<0.7"]
 
 [project.urls]
 Homepage = "https://github.com/immu4989/lurescope"

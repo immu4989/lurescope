@@ -30,6 +30,7 @@ from typing import List
 from lurebench.attacks import get_attack
 
 from lurescope.defense import normalize
+from lurescope.scorecard_png import preflight_scorecard_png, write_scorecard_png
 from lurescope.service import _as_lure, _detector
 
 DEFAULT_DATA = os.path.join(
@@ -131,49 +132,7 @@ def to_markdown(card: dict, corpus_label: str) -> str:
 
 
 def to_png(card: dict, path: str, corpus_label: str) -> bool:
-    try:
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        from matplotlib.colors import LinearSegmentedColormap
-    except ImportError:
-        return False
-
-    attacks = list(next(iter(card["detectors"].values()))["attacks"])
-    # Rows: each detector split into a raw row and a +normalize row.
-    rows, data = [], []
-    for dname, row in card["detectors"].items():
-        rows.append(f"{dname}\n(raw attack)")
-        data.append([row["attacks"][a]["evasion_raw"] for a in attacks])
-        rows.append(f"{dname}\n(+ normalize)")
-        data.append([row["attacks"][a]["evasion_normalized"] for a in attacks])
-
-    # Sequential single-hue ramp, light -> dark (magnitude encoding; high evasion = worse).
-    cmap = LinearSegmentedColormap.from_list("evasion", ["#f6f7f5", "#e5534b", "#7a1712"])
-    fig, ax = plt.subplots(figsize=(1.4 * len(attacks) + 3.2, 0.72 * len(rows) + 1.6))
-    im = ax.imshow(data, cmap=cmap, vmin=0.0, vmax=1.0, aspect="auto")
-
-    ax.set_xticks(range(len(attacks)))
-    ax.set_xticklabels(attacks, fontsize=11)
-    ax.set_yticks(range(len(rows)))
-    ax.set_yticklabels(rows, fontsize=10)
-    ax.set_xlabel("attack", fontsize=11)
-    for i, drow in enumerate(data):
-        for j, v in enumerate(drow):
-            ax.text(j, i, f"{v:.0%}", ha="center", va="center",
-                    color="white" if v >= 0.45 else "#14171c", fontsize=11, fontweight="bold")
-    ax.set_title(
-        f"LureScope robustness — fraud-lure evasion rate\n{corpus_label} · "
-        f"{card['n_fraud']} lures · lower is more robust",
-        fontsize=12.5, pad=12,
-    )
-    cbar = fig.colorbar(im, ax=ax, fraction=0.045, pad=0.03)
-    cbar.set_label("evasion rate", fontsize=10)
-    fig.tight_layout()
-    fig.savefig(path, dpi=150, bbox_inches="tight")
-    plt.close(fig)
-    return True
+    return write_scorecard_png(card, path, corpus_label, cross_model=False)
 
 
 def main(argv=None) -> int:
@@ -187,7 +146,7 @@ def main(argv=None) -> int:
     ap.add_argument("--limit", type=int, default=0, help="cap number of fraud lures (0 = all)")
     ap.add_argument("--out-md", default=None, help="write the scorecard markdown here")
     ap.add_argument("--out-json", default=None, help="write the raw scorecard JSON here")
-    ap.add_argument("--out-png", default=None, help="write a heatmap PNG here (needs matplotlib)")
+    ap.add_argument("--out-png", default=None, help="write a heatmap PNG (needs lurescope[viz])")
     ap.add_argument("--label", default=None, help="corpus label for the report")
     args = ap.parse_args(argv)
 
@@ -195,6 +154,8 @@ def main(argv=None) -> int:
     if not lures:
         raise SystemExit(f"no fraud lures (label==1) found in {args.data}")
     label = args.label or os.path.basename(args.data)
+    if args.out_png:
+        preflight_scorecard_png(args.detectors, args.attacks, len(lures), label, cross_model=False)
     card = compute(args.detectors, args.attacks, lures, args.threshold)
 
     md = to_markdown(card, label)
@@ -209,7 +170,7 @@ def main(argv=None) -> int:
         if to_png(card, args.out_png, label):
             print(f"\nwrote heatmap -> {args.out_png}")
         else:
-            print("\nmatplotlib not installed; skipped PNG (pip install matplotlib)")
+            print("\nresvg-py missing; skipped PNG (install lurescope[viz])")
     return 0
 
 
